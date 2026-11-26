@@ -43,6 +43,10 @@ CREATE TABLE IF NOT EXISTS blocked_ips (
     attack_count INTEGER DEFAULT 0,
     reason       TEXT
 );
+
+-- A busca com filtros (search_attacks) agrupa por IP e recorta por data.
+CREATE INDEX IF NOT EXISTS idx_attacks_src_ip     ON attacks(src_ip);
+CREATE INDEX IF NOT EXISTS idx_attacks_created_at ON attacks(created_at);
 """
 
 # Colunas adicionadas após o schema original — aplicadas via ALTER TABLE em
@@ -150,6 +154,149 @@ def get_attacks(
             (*params, limit, offset),
         ).fetchall()
         return [dict(r) for r in rows]
+
+
+# ── busca com filtros (validados em backend/filtros.py) ──────────────────────
+#
+# `ip_sessions` é quantas sessões o IP tem no histórico inteiro, não só dentro
+# do filtro: é o que permite pedir "IPs que voltaram mais de 50 vezes".
+
+_FROM = "attacks a"
+_FROM_COM_CONTAGEM = """attacks a JOIN (
+    SELECT src_ip, COUNT(*) AS ip_sessions FROM attacks GROUP BY src_ip
+) c ON c.src_ip = a.src_ip"""
+
+_SIMPLE_FILTERS = {
+    "src_ip":               "a.src_ip = ?",
+    "honeypot":             "a.honeypot = ?",
+    "since":                "a.created_at >= ?",
+    "until":                "a.created_at <= ?",
+    "min_confidence":       "a.confidence >= ?",
+    "max_confidence":       "a.confidence <= ?",
+    "min_ip_sessions":      "c.ip_sessions >= ?",
+    "max_ip_sessions":      "c.ip_sessions <= ?",
+    "min_login_attempts":   "a.login_attempts >= ?",
+    "min_command_count":    "a.command_count >= ?",
+    "min_connection_count": "a.connection_count >= ?",
+    "min_unique_ports":     "a.unique_ports >= ?",
+    "min_duration_s":       "a.session_duration_s >= ?",
+    "max_duration_s":       "a.session_duration_s <= ?",
+}
+_LIST_FILTERS = {"attack_type": "a.attack_type", "country": "a.country", "protocol": "a.protocol"}
+_FLAG_FILTERS = ("login_success", "has_reverse_shell", "has_wget_curl",
+                 "has_recon_commands", "has_file_download", "blocked")
+
+_SORT_SQL = {
+    "created_at": "a.created_at", "confidence": "a.confidence", "src_ip": "a.src_ip",
+    "attack_type": "a.attack_type", "country": "a.country", "honeypot": "a.honeypot",
+    "login_attempts": "a.login_attempts", "command_count": "a.command_count",
+    "connection_count": "a.connection_count", "unique_ports": "a.unique_ports",
+    "session_duration_s": "a.session_duration_s", "ip_sessions": "c.ip_sessions",
+}
+_GROUP_SQL = {
+    "attack_type": "a.attack_type", "honeypot": "a.honeypot", "country": "a.country",
+    "src_ip": "a.src_ip", "protocol": "a.protocol",
+    "dia": "date(a.created_at)", "hora": "strftime('%H', a.created_at)",
+}
+
+
+def _where(f: dict) -> tuple[str, list]:
+    cond, params = [], []
+    for nome, sql in _SIMPLE_FILTERS.items():
+        if nome in f:
+            cond.append(sql)
+            params.append(f[nome])
+    for nome, coluna in _LIST_FILTERS.items():
+        if f.get(nome):
+            cond.append(f"{coluna} IN ({', '.join('?' * len(f[nome]))})")
+            params.extend(f[nome])
+    for nome in _FLAG_FILTERS:
+        if nome in f:
+            cond.append(f"(a.{nome} > 0) = ?")
+            params.append(int(bool(f[nome])))
+    if "since_hours" in f:
+        cond.append("a.created_at >= datetime('now', ?)")
+        params.append(f"-{int(f['since_hours'])} hours")
+    if f.get("q"):
+        termo = f"%{f['q']}%"
+        cond.append("(a.src_ip LIKE ? OR a.country LIKE ? OR a.city LIKE ?)")
+        params.extend([termo] * 3)
+    return (f"WHERE {' AND '.join(cond)}" if cond else ""), params
+
+
+def _from(f: dict) -> str:
+    """O JOIN com a contagem por IP só entra nas agregações quando o filtro pede."""
+    return _FROM_COM_CONTAGEM if ("min_ip_sessions" in f or "max_ip_sessions" in f) else _FROM
+
+
+def search_attacks(filters: dict, sort: str = "created_at", order: str = "desc",
+                   limit: int = 50, offset: int = 0) -> dict:
+    """Sessões que batem com os filtros, mais o total e o recorte por tipo."""
+    where, params = _where(filters)
+    coluna = _SORT_SQL[sort]
+    direcao = "ASC" if order == "asc" else "DESC"
+    with _db() as conn:
+        resumo = conn.execute(
+            f"SELECT COUNT(*), COUNT(DISTINCT a.src_ip) FROM {_from(filters)} {where}", params
+        ).fetchone()
+        por_tipo = conn.execute(
+            f"SELECT a.attack_type, COUNT(*) FROM {_from(filters)} {where} "
+            f"GROUP BY a.attack_type ORDER BY COUNT(*) DESC", params
+        ).fetchall()
+        rows = conn.execute(
+            f"SELECT a.*, c.ip_sessions FROM {_FROM_COM_CONTAGEM} {where} "
+            f"ORDER BY {coluna} {direcao}, a.id {direcao} LIMIT ? OFFSET ?",
+            (*params, limit, offset),
+        ).fetchall()
+    return {
+        "total":      resumo[0],
+        "unique_ips": resumo[1],
+        "por_tipo":   {r[0]: r[1] for r in por_tipo},
+        "items":      [dict(r) for r in rows],
+    }
+
+
+def group_attacks(filters: dict, by: str, limit: int = 20) -> list:
+    """Contagem de sessões e de IPs por uma dimensão, dentro dos filtros."""
+    expr = _GROUP_SQL[by]
+    where, params = _where(filters)
+    # Por dia: os N dias mais recentes, devolvidos em ordem cronológica.
+    # Por hora do dia: sempre as 24, senão o LIMIT cortaria a noite.
+    ordem = {"dia": "valor DESC", "hora": "valor ASC"}.get(by, "count DESC")
+    if by == "hora":
+        limit = 24
+    with _db() as conn:
+        rows = conn.execute(
+            f"SELECT {expr} AS valor, COUNT(*) AS count, COUNT(DISTINCT a.src_ip) AS ips "
+            f"FROM {_from(filters)} {where} GROUP BY valor ORDER BY {ordem} LIMIT ?",
+            (*params, limit),
+        ).fetchall()
+    linhas = [dict(r) for r in rows]
+    return linhas[::-1] if by == "dia" else linhas
+
+
+def get_filter_options() -> dict:
+    """Valores que existem no banco, para montar os seletores da tela."""
+    with _db() as conn:
+        tipos = conn.execute("""
+            SELECT honeypot, attack_type, COUNT(*) AS count FROM attacks
+            GROUP BY honeypot, attack_type ORDER BY count DESC
+        """).fetchall()
+        paises = conn.execute("""
+            SELECT country, COUNT(*) AS count FROM attacks
+            WHERE country IS NOT NULL AND country != ''
+            GROUP BY country ORDER BY count DESC
+        """).fetchall()
+        protocolos = conn.execute("""
+            SELECT protocol, COUNT(*) AS count FROM attacks
+            WHERE protocol IS NOT NULL AND protocol != ''
+            GROUP BY protocol ORDER BY count DESC
+        """).fetchall()
+    return {
+        "attack_types": [dict(r) for r in tipos],
+        "countries":    [dict(r) for r in paises],
+        "protocols":    [dict(r) for r in protocolos],
+    }
 
 
 def get_chart_data(hours: int = 24) -> list:

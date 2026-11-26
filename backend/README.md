@@ -86,6 +86,14 @@ Consulta `ip-api.com` (gratuito, sem chave de API, limite de 45 req/min). Manté
 
 Usa a API da Anthropic (`ANTHROPIC_API_KEY` no `.env`, modelo configurável via `LLM_MODEL`, padrão `claude-haiku-4-5`) para gerar um relatório com sumário executivo, análise técnica e recomendações de mitigação a partir dos dados agregados em `database.get_report_data()`. Não faz nenhuma requisição se `ANTHROPIC_API_KEY` estiver vazia — a rota `/api/report` retorna 503 nesse caso.
 
+### `chat.py` — Chat "Pergunte à IA"
+
+`POST /api/chat` recebe a conversa (`messages`, até 40, começando e terminando com o usuário) e responde em streaming NDJSON (`text`, `reset`, `tool`, `error`, `done`). O modelo (`CHAT_MODEL`, padrão `claude-opus-5-5`, esforço `CHAT_EFFORT`, padrão `low`) consulta o banco por quatro ferramentas somente-leitura — `buscar_sessoes`, `contar_por`, `detalhe_ip`, `resumo_geral` — cujos parâmetros passam pela mesma validação da busca do painel antes de virar SQL. Limite de 30 perguntas a cada 10 min por IP. Sem `ANTHROPIC_API_KEY`, retorna 503.
+
+### `filtros.py` — Filtros da busca
+
+Um modelo Pydantic com tudo o que dá para filtrar (honeypot, tipos, país, protocolo, período, confiança, quantidade de sessões do IP, contagens, duração e comportamentos). É usado por `GET /api/attacks/search` (com `sort`, `order`, `limit`, `offset`), `GET /api/attacks/group` (com `by`) e pelas ferramentas do chat. `GET /api/attacks/filters` devolve os valores existentes no banco para os seletores da tela.
+
 ### `auth.py` — Autenticação por API key
 
 Protege as rotas REST e o WebSocket com uma chave compartilhada (`BEEIA_API_KEY` no `.env`, header `X-API-Key` ou `?api_key=` no WS). Sem a variável configurada, a API roda sem autenticação (modo dev local — loga um aviso no startup). **Não é suficiente sozinha para expor o backend publicamente** — ver [`md-usotcc/proteger-dashboard.md`](../md-usotcc/proteger-dashboard.md).
@@ -134,6 +142,8 @@ O cliente recebe `stats` imediatamente ao conectar, e `new_attack` a cada nova s
 | `DIONAEA_LOG_PATH` | `data/dionaea/log/dionaea.json` | Caminho do log do Dionaea |
 | `ANTHROPIC_API_KEY` | — | Chave da API Anthropic para o módulo LLM (`/api/report`) |
 | `LLM_MODEL` | `claude-haiku-4-5` | Modelo usado para gerar os relatórios |
+| `CHAT_MODEL` | `claude-opus-5-5` | Modelo do chat "Pergunte à IA" (`/api/chat`) |
+| `CHAT_EFFORT` | `low` | Esforço de raciocínio do chat (`low` responde mais rápido) |
 | `BEEIA_API_KEY` | — (sem auth) | Chave exigida em todas as rotas REST + WS. **Defina antes de expor fora de localhost.** |
 | `CORS_ORIGINS` | `http://localhost:5173` | Origens autorizadas via CORS, separadas por vírgula |
 

@@ -3,9 +3,11 @@ import { Wifi, WifiOff, RefreshCw, LayoutDashboard, Radar, Globe2, Sparkles, Log
 import Login, { Brand } from './components/Login'
 import Overview   from './components/Overview'
 import AttackFeed from './components/AttackFeed'
+import AttackExplorer from './components/AttackExplorer'
 import Charts     from './components/Charts'
 import GeoMap     from './components/GeoMap'
 import Report     from './components/Report'
+import Chat       from './components/Chat'
 import IpDetail   from './components/IpDetail'
 import Rotulagem  from './components/Rotulagem'
 import { useWebSocket } from './hooks/useWebSocket'
@@ -38,9 +40,9 @@ const NAV = [
 ]
 const TITLES = {
   overview: ['Visão geral', 'Toda a atividade do seu ambiente, em um só lugar.'],
-  attacks: ['Central de ataques', 'Investigue as sessões detectadas e gerencie bloqueios.'],
+  attacks: ['Central de ataques', 'Filtre o histórico inteiro de sessões e gerencie bloqueios.'],
   map: ['Mapa de ameaças', 'Explore a origem geográfica dos ataques registrados.'],
-  reports: ['Inteligência de ameaças', 'Transforme os eventos do ambiente em análises com IA.'],
+  reports: ['Inteligência de ameaças', 'Pergunte à IA sobre os ataques ou gere um relatório completo.'],
   rotulagem: ['Rotulagem cega', 'Classifique cada sessão da amostra sem ver a previsão do modelo.'],
 }
 
@@ -157,9 +159,9 @@ function Dashboard({ onLogout }) {
             <AttackFeed attacks={attacks} onBlock={handleBlock} onInspect={setInspectedIp} compact />
             <button className="report-callout" onClick={() => setPage('reports')}><span className="callout-icon"><Sparkles size={22} /></span><span><strong>Dos eventos à inteligência.</strong><small>Gere uma análise das ameaças com recomendações de mitigação.</small></span><ArrowUpRight size={21} /></button>
           </>}
-          {page === 'attacks' && <AttackFeed attacks={attacks} onBlock={handleBlock} onInspect={setInspectedIp} />}
+          {page === 'attacks' && <AttackExplorer onBlock={handleBlock} onInspect={setInspectedIp} />}
           {page === 'map' && <GeoMap geoData={geoData} />}
-          {page === 'reports' && <Report />}
+          {page === 'reports' && <><Chat /><Report /></>}
           {page === 'rotulagem' && <Rotulagem />}
           <IpDetail ip={inspectedIp} onClose={() => setInspectedIp(null)} onBlock={handleBlock} />
           <footer className="dashboard-footer"><span>BeeIA / Threat Intelligence</span><span>{updatedAt ? `Última sincronização às ${updatedAt.toLocaleTimeString('pt-BR')}` : 'Aguardando sincronização'}</span></footer>

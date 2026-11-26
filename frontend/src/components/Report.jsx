@@ -11,7 +11,7 @@ function renderInline(text) {
   )
 }
 
-function ReportBody({ text }) {
+export function ReportBody({ text }) {
   const blocks = text.trim().split(/\n\s*\n/)
   return (
     <div className="space-y-3 text-sm text-slate-300 leading-relaxed">

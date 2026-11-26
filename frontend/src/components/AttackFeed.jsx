@@ -14,7 +14,7 @@ const TYPE_STYLES = {
   credential_bruteforce: 'bg-emerald-900/50 text-emerald-300 border-emerald-700',
 }
 
-const TYPE_LABELS = {
+export const TYPE_LABELS = {
   brute_force:           'Brute Force',
   command_injection:     'Cmd Injection',
   malware_download:      'Malware DL',
@@ -36,7 +36,7 @@ const HONEYPOT_LABELS = {
   dionaea: 'Dionaea',
 }
 
-function Badge({ type }) {
+export function Badge({ type }) {
   return (
     <span className={`text-xs px-2 py-0.5 rounded border font-medium ${TYPE_STYLES[type] ?? 'bg-slate-700 text-slate-300 border-slate-600'}`}>
       {TYPE_LABELS[type] ?? type}
@@ -44,7 +44,7 @@ function Badge({ type }) {
   )
 }
 
-function HoneypotBadge({ honeypot }) {
+export function HoneypotBadge({ honeypot }) {
   const hp = honeypot || 'cowrie'
   return (
     <span className={`text-xs px-2 py-0.5 rounded border font-medium ${HONEYPOT_STYLES[hp] ?? 'bg-slate-700 text-slate-300 border-slate-600'}`}>
@@ -53,7 +53,7 @@ function HoneypotBadge({ honeypot }) {
   )
 }
 
-function ConfBar({ value }) {
+export function ConfBar({ value }) {
   const pct = Math.max(0, Math.min(100, Math.round((Number(value) || 0) * 100)))
   const color = pct >= 90 ? 'bg-red-500' : pct >= 70 ? 'bg-orange-500' : 'bg-yellow-500'
   return (

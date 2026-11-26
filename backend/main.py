@@ -4,11 +4,15 @@ BeeIA — Backend principal (FastAPI).
 Endpoints REST:
   GET  /api/stats
   GET  /api/attacks          ?limit &offset &attack_type &honeypot
+  GET  /api/attacks/search   filtros de backend/filtros.py + sort &order &limit &offset
+  GET  /api/attacks/group    filtros + by &limit (contagem por dimensão)
+  GET  /api/attacks/filters  valores existentes para os seletores da tela
   GET  /api/attacks/chart    ?hours
   GET  /api/attacks/top-ips  ?limit
   GET  /api/geo
   GET  /api/blocked
   GET  /api/report          ?hours (relatório em linguagem natural via LLM)
+  POST /api/chat            pergunta à IA, resposta em streaming NDJSON (ver chat.py)
   POST /api/block/{ip}
   DEL  /api/block/{ip}
   GET  /api/rotulagem/sessoes | /api/rotulagem/progresso | /api/rotulagem/{revisor}
@@ -36,17 +40,20 @@ import asyncio
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Optional
+from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+import chat
 import database
 import firewall
 import geo
 import llm
 import rotulagem
+from filtros import GroupParams, SearchParams
 from auth import (auth_enabled, configured_key, login_enabled, require_api_key,
                   verify_login, ws_key_is_valid)
 from classifier import classifier as cowrie_classifier
@@ -274,6 +281,8 @@ _global_rate_limit = RateLimiter(max_calls=60, period_s=60)   # 60 req/min por I
 # Limite adicional (mais estrito) só para /api/report, que dispara uma
 # chamada paga à API da Anthropic — soma-se ao _global_rate_limit acima.
 _report_rate_limit = RateLimiter(max_calls=5, period_s=600)   # 5 a cada 10 min por IP
+# O chat também é pago, mas é conversa: o limite precisa caber num uso normal.
+_chat_rate_limit = RateLimiter(max_calls=30, period_s=600)    # 30 perguntas a cada 10 min por IP
 
 api_router = APIRouter(dependencies=[Depends(require_api_key), Depends(_global_rate_limit)])
 
@@ -320,6 +329,22 @@ def attacks(
     return database.get_attacks(limit=limit, offset=offset, attack_type=attack_type, honeypot=honeypot)
 
 
+@api_router.get("/api/attacks/search")
+def attacks_search(p: Annotated[SearchParams, Query()]):
+    """Busca com filtros para a Central de ataques: total, recorte por tipo e a página pedida."""
+    return database.search_attacks(p.to_db(), sort=p.sort, order=p.order, limit=p.limit, offset=p.offset)
+
+
+@api_router.get("/api/attacks/group")
+def attacks_group(p: Annotated[GroupParams, Query()]):
+    return database.group_attacks(p.to_db(), by=p.by, limit=p.limit)
+
+
+@api_router.get("/api/attacks/filters")
+def attacks_filters():
+    return database.get_filter_options()
+
+
 @api_router.get("/api/attacks/chart")
 def chart(hours: int = Query(24, ge=1, le=168)):
     return database.get_chart_data(hours=hours)
@@ -359,6 +384,28 @@ def report(hours: int = Query(24, ge=1, le=168)):
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Erro ao gerar relatório: {e}")
     return {"report": text, "data": data}
+
+
+class ChatMessage(BaseModel):
+    role:    Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class ChatRequest(BaseModel):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=40)
+
+
+@api_router.post("/api/chat", dependencies=[Depends(_chat_rate_limit)])
+def chat_endpoint(body: ChatRequest):
+    if body.messages[0].role != "user" or body.messages[-1].role != "user":
+        raise HTTPException(status_code=422, detail="A conversa precisa começar e terminar com uma pergunta.")
+    if not chat.disponivel():
+        raise HTTPException(status_code=503, detail="ANTHROPIC_API_KEY não configurada no servidor.")
+    historico = [m.model_dump() for m in body.messages]
+    # X-Accel-Buffering: sem isto o nginx segura a resposta inteira e o
+    # streaming vira uma espera muda até o fim.
+    return StreamingResponse(chat.responder(historico), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @api_router.post("/api/block/{ip}")

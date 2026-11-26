@@ -329,6 +329,7 @@ já exposto, não uma instalação atestada como limpa.
 | 20/11/2026 23:59 – 26/11/2026 19:55 | ~6 dias | só o **dashboard**, sem efeito na coleta: o certificado Let's Encrypt do painel venceu porque não havia renovação automática. Renovado em 26/11 (válido até 24/02/2027) e criados `certbot-renew.timer` e um deploy hook que recarrega o nginx |
 | 25/11/2026 21:50:00 (contêiner) | ~21 min sem sessões Dionaea no banco (21:40:03 → 22:01:27) | o contêiner `dionaea` foi parado e iniciado de novo (`RestartCount=0`, então não foi queda reiniciada pelo Docker). **Causa não identificada.** O Cowrie não foi afetado |
 | 26/11/2026 20:17:12 | segundos | reinício do backend para implantar os filtros da Central de ataques e o chat com IA (cria índices em `src_ip` e `created_at`). Mesmo efeito dos reinícios anteriores: só o banco, o log bruto segue completo. Ingestão confirmada às 20:29:43 (Dionaea); a demora foi tráfego baixo — o Cowrie não recebia conexão desde 20:02:17, com contêiner ativo e portas 22/23 escutando |
+| 26/11/2026 20:32:00 – 20:32:28 | ~28 s | reinício do backend para implantar o log da sessão em terminal e os horários em Brasília. Mesmo efeito: só o banco, o log bruto segue completo. Ingestão confirmada às 20:37:00 (Cowrie) |
 
 Ingestão confirmada depois do reboot: os honeypots voltaram a escrever log e o
 backend voltou a gravar no banco (3.102 → 3.104 sessões).

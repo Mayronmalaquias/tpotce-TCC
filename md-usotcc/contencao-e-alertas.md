@@ -326,6 +326,9 @@ já exposto, não uma instalação atestada como limpa.
 | 06/10/2026 15:35:50 e 15:37:17 | ~12 s cada | dois reinícios do backend: ativar o relatório com IA (chave da API no `.env`) e corrigir o prompt. Só o banco é afetado; ingestão confirmada às 15:38:05 |
 | 02/10/2026 19:14:18 – 19:14:30 | ~12 s | reinício do backend para implantar os comportamentos múltiplos na rotulagem; mesmo efeito do reinício anterior (só o banco, o log bruto segue completo). Ingestão confirmada às 19:18:19 |
 | 02/10/2026 ~18:32 – 18:36:57 | ~5 min | só o **dashboard** fora do ar (403), sem efeito na coleta: o `git pull` removeu a pasta `frontend/dist`, e o bind mount do nginx ficou preso à pasta apagada. Resolvido com `docker restart nginx` |
+| 20/11/2026 23:59 – 26/11/2026 19:55 | ~6 dias | só o **dashboard**, sem efeito na coleta: o certificado Let's Encrypt do painel venceu porque não havia renovação automática. Renovado em 26/11 (válido até 24/02/2027) e criados `certbot-renew.timer` e um deploy hook que recarrega o nginx |
+| 25/11/2026 21:50:00 (contêiner) | ~21 min sem sessões Dionaea no banco (21:40:03 → 22:01:27) | o contêiner `dionaea` foi parado e iniciado de novo (`RestartCount=0`, então não foi queda reiniciada pelo Docker). **Causa não identificada.** O Cowrie não foi afetado |
+| 26/11/2026 20:17:12 | segundos | reinício do backend para implantar os filtros da Central de ataques e o chat com IA (cria índices em `src_ip` e `created_at`). Mesmo efeito dos reinícios anteriores: só o banco, o log bruto segue completo. Ingestão confirmada às 20:29:43 (Dionaea); a demora foi tráfego baixo — o Cowrie não recebia conexão desde 20:02:17, com contêiner ativo e portas 22/23 escutando |
 
 Ingestão confirmada depois do reboot: os honeypots voltaram a escrever log e o
 backend voltou a gravar no banco (3.102 → 3.104 sessões).

@@ -247,6 +247,38 @@ button svg, .notice svg { flex-shrink: 0; }
 .exp-pager > div { display: flex; gap: 8px; }
 .exp-pager button { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #343a45; border-radius: 5px; padding: 5px 10px; background: #191d25; color: #c3c9d3; font-size: 11px; }
 .exp-pager button:disabled { cursor: default; opacity: .4; }
+.exp-row { cursor: pointer; }
+.exp-acoes { white-space: nowrap; }
+.exp-acoes > span { display: inline-flex; }
+.exp-log { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; border: 1px solid #2f4b3a; background: #13211a; color: #8fd6a8; border-radius: 4px; padding: 1px 7px; font-size: 11px; }
+.exp-log:hover { border-color: #5fbf86; }
+
+/* ── Terminal: log bruto de uma sessão ─────────────────────────────────── */
+.term-overlay { justify-content: center; align-items: center; padding: 24px; }
+.term-janela { width: min(1000px, 100%); max-height: calc(100dvh - 48px); display: flex; flex-direction: column; background: #0b0e12; border: 1px solid #2a3039; border-radius: 10px; overflow: hidden; box-shadow: 0 24px 80px #0009; }
+.term-barra { display: flex; align-items: center; gap: 12px; padding: 9px 12px; background: #161a21; border-bottom: 1px solid #262c35; }
+.term-luzes { display: flex; gap: 6px; }
+.term-luzes i { width: 11px; height: 11px; border-radius: 50%; background: #e0605a; }
+.term-luzes i:nth-child(2) { background: #e3b341; }
+.term-luzes i:nth-child(3) { background: #5fbf86; }
+.term-titulo { flex: 1; min-width: 0; font-family: ui-monospace, 'Cascadia Code', monospace; font-size: 12px; color: #9aa3b1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 14px; border-bottom: 1px solid #1f252e; font-size: 12px; color: #8c929f; background: #10141a; }
+.term-acoes { margin-left: auto; display: flex; gap: 8px; }
+.term-acoes button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #30353e; background: #171a20; color: #aab2bf; border-radius: 5px; padding: 4px 9px; font-size: 11px; }
+.term-acoes button[aria-pressed="true"] { border-color: var(--accent); color: #eac16e; }
+.term-corpo { flex: 1; overflow: auto; padding: 14px 16px 18px; font-family: ui-monospace, 'Cascadia Code', 'Consolas', monospace; font-size: 12.5px; line-height: 1.65; color: #c9d1d9; min-height: 220px; }
+.term-linha { white-space: pre-wrap; word-break: break-all; }
+.term-linha svg { display: inline; vertical-align: -2px; margin-right: 6px; }
+.term-t { color: #586170; margin-right: 10px; user-select: none; }
+.term-prompt { color: #5fbf86; font-weight: 600; }
+.term-linha.cmd .term-texto { color: #f0f3f6; }
+.term-linha.dim { color: #7d8794; }
+.term-linha.ok .term-texto { color: #7fd99f; }
+.term-linha.erro, .term-linha.erro .term-texto { color: #f08a80; }
+.term-linha.alerta .term-texto, .term-linha.alerta { color: #f0c36e; }
+.term-extra { padding-left: 98px; color: #d9a85c; }
+.term-rodape { padding: 7px 14px; border-top: 1px solid #1f252e; font-size: 10.5px; color: #626b79; background: #10141a; }
+@media (max-width: 760px) { .term-overlay { padding: 0; } .term-janela { max-height: 100dvh; height: 100dvh; border-radius: 0; } .term-extra { padding-left: 16px; } .term-acoes { margin-left: 0; } }
 
 /* ── Chat com a IA ─────────────────────────────────────────────────────── */
 .chat { display: flex; flex-direction: column; overflow: hidden; }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Check, ChevronLeft, ChevronRight, EyeOff, LoaderCircle, SkipForward, UserRound } from 'lucide-react'
 import { authFetch } from '../lib/api'
+import { dataHora } from '../lib/tempo'
 
 // Revisao cega: esta tela nunca recebe a previsao do modelo (ver backend/rotulagem.py).
 // Cada revisor ve as sessoes numa ordem propria e so os proprios rotulos.
@@ -333,7 +334,7 @@ export default function Rotulagem() {
               </select>
             </label>
             <dl className="rot-meta">
-              <div><dt>Início (UTC)</dt><dd>{atual.timestamp.replace('T', ' ').replace(/\.\d+Z?$/, '')}</dd></div>
+              <div><dt>Início (Brasília)</dt><dd>{dataHora(atual.timestamp)}</dd></div>
               <div><dt>Duração</dt><dd>{Number(atual.f.session_duration_s || 0).toFixed(2)} s</dd></div>
               <div><dt>Origem</dt><dd>{atual.src_ip}{atual.country ? ` · ${atual.country}` : ''}</dd></div>
               {atual.protocol && <div><dt>Serviço</dt><dd>{atual.protocol}</dd></div>}

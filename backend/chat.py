@@ -18,7 +18,7 @@ A resposta sai em streaming, como NDJSON: uma linha por evento
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Iterator
 
 import anthropic
@@ -59,7 +59,10 @@ service_probe, credential_bruteforce, connection_flood, port_scan, malware_downl
 - `attack_type` é a previsão do modelo, não um rótulo verificado. O modelo do Cowrie foi treinado \
 com dados sintéticos; trate a classificação como indício.
 - `ip_sessions` é quantas sessões aquele IP tem no histórico inteiro.
-- Horários em UTC. Os filtros de data usam o momento em que a sessão foi registrada.
+- Horários: responda sempre em horário de Brasília (UTC-3, sem horário de verão). As ferramentas \
+já devolvem horários em Brasília (sufixo -03:00), e os agrupamentos por dia e por hora também. Nos \
+filtros `since` e `until`, mande o horário com o sufixo -03:00. Os filtros de data usam o momento \
+em que a sessão foi registrada.
 - Países vêm do GeoIP, em inglês (China, United States, Brazil...).
 - O bloqueio automático está desligado de propósito, porque é um honeypot de pesquisa: zero IPs \
 bloqueados é esperado.
@@ -122,11 +125,33 @@ _CAMPOS_SESSAO = (
 )
 
 
+# O Brasil não tem horário de verão desde 2019: deslocamento fixo.
+BRASILIA = timezone(timedelta(hours=-3))
+
+
+def _brasilia(valor):
+    """Horário UTC do banco (com 'Z', sem fuso ou 'AAAA-MM-DD HH:MM:SS') em ISO -03:00.
+
+    O Dionaea grava sem fuso; sem esta conversão o modelo leria UTC como local.
+    """
+    if not valor:
+        return valor
+    try:
+        data = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+    except ValueError:
+        return valor
+    if data.tzinfo is None:
+        data = data.replace(tzinfo=timezone.utc)
+    return data.astimezone(BRASILIA).isoformat(timespec="seconds")
+
+
 def _enxuta(sessao: dict) -> dict:
     """Só o que ajuda a responder; zeros e vazios saem para economizar contexto."""
     saida = {k: sessao.get(k) for k in _CAMPOS_SESSAO if sessao.get(k) not in (None, 0, 0.0, "")}
     if "confidence" in saida:
         saida["confidence"] = round(saida["confidence"], 2)
+    if "timestamp" in saida:
+        saida["timestamp"] = _brasilia(saida["timestamp"])
     return saida
 
 
@@ -150,6 +175,8 @@ def executar_ferramenta(nome: str, entrada) -> tuple[str, bool]:
             if not saida:
                 return json.dumps({"resultado": "Nenhum registro para este IP."}, ensure_ascii=False), False
             saida["sessoes"] = [_enxuta(s) for s in saida["sessoes"]]
+            for campo in ("primeira", "ultima"):
+                saida["resumo"][campo] = _brasilia(saida["resumo"][campo])
         elif nome == "resumo_geral":
             if entrada:
                 return "Esta ferramenta não recebe parâmetros.", True
@@ -202,8 +229,8 @@ def _rodada(client, system: str, messages: list):
 def responder(historico: list[dict]) -> Iterator[str]:
     """Responde à última pergunta de `historico`, emitindo eventos NDJSON."""
     client = anthropic.Anthropic()
-    agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
-    system = f"{SYSTEM_PROMPT}\n\nAgora são {agora} UTC."
+    agora = datetime.now(BRASILIA).strftime("%Y-%m-%d %H:%M")
+    system = f"{SYSTEM_PROMPT}\n\nAgora são {agora} (horário de Brasília)."
     messages = list(historico)
     try:
         for _ in range(MAX_RODADAS):

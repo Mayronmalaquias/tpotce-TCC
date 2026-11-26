@@ -110,6 +110,15 @@ class TesteBusca(unittest.TestCase):
         self.assertEqual([d["valor"] for d in por_dia], sorted(d["valor"] for d in por_dia))
         self.assertEqual(por_dia[0]["valor"], "2026-11-01")
 
+    def test_dia_e_hora_em_horario_de_brasilia(self):
+        # 01:30 UTC de 02/11 ainda é 22:30 de 01/11 em Brasília.
+        database.insert_attack(sessao("192.0.2.77"))
+        with database._db() as conn:
+            conn.execute("UPDATE attacks SET created_at = '2026-11-02 01:30:00' WHERE src_ip = '192.0.2.77'")
+        f = filtros(src_ip="192.0.2.77")
+        self.assertEqual(database.group_attacks(f, by="dia")[0]["valor"], "2026-11-01")
+        self.assertEqual(database.group_attacks(f, by="hora")[0]["valor"], "22")
+
     def test_opcoes_dos_filtros(self):
         op = database.get_filter_options()
         self.assertIn({"country": "China", "count": 5}, op["countries"])
@@ -162,6 +171,15 @@ class TesteFerramentasDoChat(unittest.TestCase):
         saida, erro = chat.executar_ferramenta("resumo_geral", {})
         self.assertFalse(erro)
         self.assertEqual(json.loads(saida)["total_attacks"], 1)
+
+    def test_horarios_saem_em_brasilia_para_o_modelo(self):
+        # Cowrie grava com Z, Dionaea sem fuso, created_at no formato do SQLite: tudo é UTC.
+        self.assertEqual(chat._brasilia("2026-11-26T20:02:00.338944Z"), "2026-11-26T17:02:00-03:00")
+        self.assertEqual(chat._brasilia("2026-11-26T20:05:45.228633"), "2026-11-26T17:05:45-03:00")
+        self.assertEqual(chat._brasilia("2026-11-26 01:00:00"), "2026-11-25T22:00:00-03:00")
+        self.assertEqual(chat._brasilia("lixo"), "lixo")
+        saida, _ = chat.executar_ferramenta("detalhe_ip", {"ip": "203.0.113.1"})
+        self.assertTrue(json.loads(saida)["sessoes"][0]["timestamp"].endswith("-03:00"))
 
     def test_ferramenta_desconhecida(self):
         _, erro = chat.executar_ferramenta("apagar_tudo", {})

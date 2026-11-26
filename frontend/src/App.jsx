@@ -12,6 +12,7 @@ import IpDetail   from './components/IpDetail'
 import Rotulagem  from './components/Rotulagem'
 import { useWebSocket } from './hooks/useWebSocket'
 import { authFetch, getSession, saveSession, clearSession } from './lib/api'
+import { hora } from './lib/tempo'
 
 const API = ''  // vazio = mesmo host (proxy do Vite em dev)
 
@@ -164,7 +165,7 @@ function Dashboard({ onLogout }) {
           {page === 'reports' && <><Chat /><Report /></>}
           {page === 'rotulagem' && <Rotulagem />}
           <IpDetail ip={inspectedIp} onClose={() => setInspectedIp(null)} onBlock={handleBlock} />
-          <footer className="dashboard-footer"><span>BeeIA / Threat Intelligence</span><span>{updatedAt ? `Última sincronização às ${updatedAt.toLocaleTimeString('pt-BR')}` : 'Aguardando sincronização'}</span></footer>
+          <footer className="dashboard-footer"><span>BeeIA / Threat Intelligence</span><span>{updatedAt ? `Última sincronização às ${hora(updatedAt)} (Brasília)` : 'Aguardando sincronização'}</span></footer>
         </main>
       </div>
     </div>

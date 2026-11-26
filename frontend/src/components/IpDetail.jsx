@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { X, ShieldOff, ShieldCheck, Globe, Clock, Activity, Terminal, Download, Radar, KeyRound, LoaderCircle, AlertCircle } from 'lucide-react'
 import { authFetch } from '../lib/api'
+import { dataHora } from '../lib/tempo'
 
 const TYPE_LABELS = {
   brute_force:           'Brute Force',
@@ -26,11 +27,7 @@ const COMPORTAMENTOS = [
   { chave: 'has_shellcode',      icone: Activity, texto: 'Enviou shellcode' },
 ]
 
-const quando = valor => {
-  if (!valor) return '—'
-  const data = new Date(valor)
-  return Number.isNaN(data.getTime()) ? valor : data.toLocaleString('pt-BR')
-}
+const quando = valor => dataHora(valor, { dateStyle: 'short', timeStyle: 'medium' })
 
 const duracao = segundos => {
   const total = Math.round(Number(segundos) || 0)

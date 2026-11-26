@@ -2,6 +2,7 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer,
   PieChart, Pie, Cell,
 } from 'recharts'
+import { horaCurta } from '../lib/tempo'
 
 const COLORS = {
   brute_force:           '#ef4444',
@@ -50,7 +51,8 @@ function buildBarData(raw, types) {
   const map = {}
   const emptyRow = () => Object.fromEntries(types.map(t => [t, 0]))
   raw.forEach(({ hour, attack_type, count }) => {
-    const label = hour ? hour.slice(11, 16) : '??'
+    // `hour` é o início da hora em UTC; o rótulo sai em horário de Brasília.
+    const label = hour ? horaCurta(hour) : '??'
     if (!map[label]) map[label] = { hour: label, ...emptyRow() }
     if (attack_type in map[label]) map[label][attack_type] += count
   })

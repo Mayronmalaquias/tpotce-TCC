@@ -7,6 +7,7 @@ Endpoints REST:
   GET  /api/attacks/search   filtros de backend/filtros.py + sort &order &limit &offset
   GET  /api/attacks/group    filtros + by &limit (contagem por dimensão)
   GET  /api/attacks/filters  valores existentes para os seletores da tela
+  GET  /api/attacks/{session_id}/log  eventos brutos da sessão no log do honeypot
   GET  /api/attacks/chart    ?hours
   GET  /api/attacks/top-ips  ?limit
   GET  /api/geo
@@ -53,6 +54,7 @@ import firewall
 import geo
 import llm
 import rotulagem
+import sessao_log
 from filtros import GroupParams, SearchParams
 from auth import (auth_enabled, configured_key, login_enabled, require_api_key,
                   verify_login, ws_key_is_valid)
@@ -343,6 +345,19 @@ def attacks_group(p: Annotated[GroupParams, Query()]):
 @api_router.get("/api/attacks/filters")
 def attacks_filters():
     return database.get_filter_options()
+
+
+@api_router.get("/api/attacks/{session_id}/log")
+def attack_log(session_id: str):
+    """O que o honeypot registrou na sessão: logins, comandos, conexões (ver sessao_log.py)."""
+    ataque = database.get_attack(session_id)
+    if not ataque:
+        raise HTTPException(status_code=404, detail="Sessão não encontrada.")
+    try:
+        log = sessao_log.log_da_sessao(ataque)
+    except (OSError, ValueError) as e:
+        raise HTTPException(status_code=503, detail=f"Não foi possível ler o log do honeypot: {e}")
+    return {"sessao": ataque, **log}
 
 
 @api_router.get("/api/attacks/chart")

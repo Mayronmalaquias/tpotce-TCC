@@ -193,10 +193,12 @@ _SORT_SQL = {
     "connection_count": "a.connection_count", "unique_ports": "a.unique_ports",
     "session_duration_s": "a.session_duration_s", "ip_sessions": "c.ip_sessions",
 }
+# Dia e hora do dia em horário de Brasília: `created_at` é UTC, e o Brasil
+# não tem horário de verão desde 2019, então o deslocamento é fixo.
 _GROUP_SQL = {
     "attack_type": "a.attack_type", "honeypot": "a.honeypot", "country": "a.country",
     "src_ip": "a.src_ip", "protocol": "a.protocol",
-    "dia": "date(a.created_at)", "hora": "strftime('%H', a.created_at)",
+    "dia": "date(a.created_at, '-3 hours')", "hora": "strftime('%H', a.created_at, '-3 hours')",
 }
 
 
@@ -297,6 +299,12 @@ def get_filter_options() -> dict:
         "countries":    [dict(r) for r in paises],
         "protocols":    [dict(r) for r in protocolos],
     }
+
+
+def get_attack(session_id: str) -> Optional[dict]:
+    with _db() as conn:
+        row = conn.execute("SELECT * FROM attacks WHERE session_id = ?", (session_id,)).fetchone()
+        return dict(row) if row else None
 
 
 def get_chart_data(hours: int = 24) -> list:

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ShieldOff, ShieldCheck, Search } from 'lucide-react'
+import { hora } from '../lib/tempo'
 
 const TYPE_STYLES = {
   brute_force:           'bg-red-900/50 text-red-300 border-red-700',
@@ -102,7 +103,7 @@ export default function AttackFeed({ attacks, onBlock, onInspect, compact = fals
                 <th className="px-4 py-2 text-left">Tipo</th>
                 <th className="px-4 py-2 text-left">Confiança</th>
                 <th className="px-4 py-2 text-left">País</th>
-                <th className="px-4 py-2 text-left">Hora</th>
+                <th className="px-4 py-2 text-left">Hora (Brasília)</th>
                 <th className="px-4 py-2 text-left">Ação</th>
               </tr>
             </thead>
@@ -124,7 +125,7 @@ export default function AttackFeed({ attacks, onBlock, onInspect, compact = fals
                   <td className="px-4 py-2"><ConfBar value={a.confidence} /></td>
                   <td className="px-4 py-2 text-slate-400 text-xs">{a.country ?? '—'}</td>
                   <td className="px-4 py-2 text-slate-500 text-xs">
-                    {a.timestamp ? new Date(a.timestamp).toLocaleTimeString('pt-BR') : '—'}
+                    {hora(a.timestamp || a.created_at)}
                   </td>
                   <td className="px-4 py-2">
                     {a.blocked ? (

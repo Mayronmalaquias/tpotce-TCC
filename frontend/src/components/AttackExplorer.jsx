@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Search, SlidersHorizontal, X, ChevronLeft, ChevronRight, ArrowUp, ArrowDown, ShieldOff, ShieldCheck, RefreshCw, AlertCircle } from 'lucide-react'
+import { Search, SlidersHorizontal, X, ChevronLeft, ChevronRight, ArrowUp, ArrowDown, ShieldOff, ShieldCheck, RefreshCw, AlertCircle, SquareTerminal } from 'lucide-react'
 import { authFetch } from '../lib/api'
 import { Badge, HoneypotBadge, ConfBar, TYPE_LABELS } from './AttackFeed'
+import SessionTerminal from './SessionTerminal'
+import { dataHora, deBrasilia, FUSO_ROTULO } from '../lib/tempo'
 
 // Busca com filtros no servidor (/api/attacks/search): vale para o histórico
 // inteiro, e não só para as sessões já carregadas no painel.
@@ -50,8 +52,8 @@ function montaQuery(f, sort, order, pagina) {
   if (f.country) p.append('country', f.country)
   if (f.protocol) p.append('protocol', f.protocol)
   if (f.periodo === 'custom') {
-    if (f.since) p.set('since', new Date(f.since).toISOString())
-    if (f.until) p.set('until', new Date(f.until).toISOString())
+    if (f.since) p.set('since', deBrasilia(f.since))
+    if (f.until) p.set('until', deBrasilia(f.until))
   } else if (f.periodo !== 'all') {
     p.set('since_hours', f.periodo)
   }
@@ -80,11 +82,6 @@ function duracao(s) {
   return `${Math.floor(n / 3600)}h ${Math.floor((n % 3600) / 60)}m`
 }
 
-function dataHora(a) {
-  const d = new Date(a.timestamp || `${a.created_at}Z`)
-  return isNaN(d) ? '—' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' })
-}
-
 const num = n => (Number(n) || 0).toLocaleString('pt-BR')
 
 export default function AttackExplorer({ onBlock, onInspect }) {
@@ -99,6 +96,7 @@ export default function AttackExplorer({ onBlock, onInspect }) {
   const [erro, setErro] = useState('')
   const [tick, setTick] = useState(0)
   const [bloqueando, setBloqueando] = useState(null)
+  const [sessaoAberta, setSessaoAberta] = useState(null)
 
   const query = useMemo(() => montaQuery(f, sort, order, pagina), [f, sort, order, pagina])
 
@@ -208,7 +206,7 @@ export default function AttackExplorer({ onBlock, onInspect }) {
         <div className="exp-range">
           <label>De <input type="datetime-local" value={f.since} onChange={e => muda('since', e.target.value)} /></label>
           <label>Até <input type="datetime-local" value={f.until} onChange={e => muda('until', e.target.value)} /></label>
-          <small>no seu fuso horário</small>
+          <small>em {FUSO_ROTULO}</small>
         </div>
       )}
 
@@ -294,13 +292,15 @@ export default function AttackExplorer({ onBlock, onInspect }) {
                 <Th col="command_count">Comandos</Th>
                 <Th col="connection_count">Conexões</Th>
                 <Th col="session_duration_s">Duração</Th>
-                <Th col="created_at">Data</Th>
+                <Th col="created_at">Data (Brasília)</Th>
                 <Th>Ação</Th>
               </tr>
             </thead>
             <tbody>
               {itens.map(a => (
-                <tr key={a.session_id} className="border-b border-surface-700/50 hover:bg-surface-700/40 transition-colors">
+                <tr key={a.session_id} className="exp-row border-b border-surface-700/50 hover:bg-surface-700/40 transition-colors"
+                  title="Clique para ver o log da sessão"
+                  onClick={e => { if (!e.target.closest('button')) setSessaoAberta(a.session_id) }}>
                   <td className="px-4 py-2 font-mono text-cyan-300 text-xs">
                     <button className="ip-link" onClick={() => onInspect(a.src_ip)} title={`Ver tudo o que ${a.src_ip} tentou`}>{a.src_ip}</button>
                   </td>
@@ -315,8 +315,11 @@ export default function AttackExplorer({ onBlock, onInspect }) {
                   <td className="px-4 py-2 text-slate-300 text-xs exp-num">{a.command_count ? num(a.command_count) : '—'}</td>
                   <td className="px-4 py-2 text-slate-300 text-xs exp-num">{a.connection_count ? num(a.connection_count) : '—'}</td>
                   <td className="px-4 py-2 text-slate-400 text-xs exp-num">{duracao(a.session_duration_s)}</td>
-                  <td className="px-4 py-2 text-slate-500 text-xs">{dataHora(a)}</td>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-2 text-slate-500 text-xs">{dataHora(a.timestamp || a.created_at)}</td>
+                  <td className="px-4 py-2 exp-acoes">
+                    <button className="exp-log" onClick={() => setSessaoAberta(a.session_id)} aria-label={`Ver log da sessão de ${a.src_ip}`}>
+                      <SquareTerminal size={12} /> Log
+                    </button>
                     {a.blocked ? (
                       <span className="text-xs text-red-400 flex items-center gap-1"><ShieldOff size={12} /> Bloqueado</span>
                     ) : (
@@ -340,6 +343,12 @@ export default function AttackExplorer({ onBlock, onInspect }) {
           <button onClick={() => setPagina(p => p + 1)} disabled={pagina + 1 >= paginas}>Próxima <ChevronRight size={14} /></button>
         </div>
       </div>
+
+      <SessionTerminal
+        sessionId={sessaoAberta}
+        onClose={() => setSessaoAberta(null)}
+        onInspect={ip => { setSessaoAberta(null); onInspect(ip) }}
+      />
     </div>
   )
 }

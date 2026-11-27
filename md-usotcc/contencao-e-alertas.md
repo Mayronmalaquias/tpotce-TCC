@@ -518,6 +518,48 @@ marcador corrompido não bloqueia alerta). Os 5 passaram na VM antes da instala�
 
 A coleta não foi interrompida: nenhuma etapa reiniciou Docker ou honeypots.
 
+### 26–27/11/2026: alerta causado pela renovação do certificado do painel
+
+**O que foi observado.** Desde a execução horária seguinte à renovação do
+certificado (26/11 ~20:00 UTC), o `beeia-integrity.service` passou a falhar com
+`status=changed`, e o watchdog avisou `integrity_not_ok` por email. As diferenças
+eram 18, todas em caminhos tocados pela renovação de 26/11 (ver a tabela de
+interrupções):
+
+- 14 adicionados: a conta de *staging* do Let's Encrypt criada pelo `--dry-run`
+  (`/etc/letsencrypt/accounts/acme-staging-v02...`), o certificado novo em
+  `archive/honeypot.mirondev.com/{cert2,chain2,fullchain2,privkey2}.pem`, o deploy
+  hook `renewal-hooks/deploy/beeia-nginx.sh` e `certbot-renew.{service,timer}` com
+  o link em `timers.target.wants`;
+- 4 modificados: os links de `live/honeypot.mirondev.com/*.pem`, que passaram a
+  apontar para a versão 2;
+- nenhum removido, nenhum binário, `sshd`, cron ou conta de usuário.
+
+**Verificado antes de aceitar.** Hook, service e timer com o conteúdo exato que
+foi escrito (hook `root:root 755`); certificado emitido pelo Let's Encrypt
+(`CN=YE2`, válido até 24/02/2027), chave privada casando com ele e o mesmo
+`fullchain` em uso pelo nginx; o timer rodou sozinho às 16:01 de 27/11 sem erro.
+
+**Renovação da referência**, mesmo procedimento de 10/09 e 02/10:
+
+1. Backup externo às 17:12:49 UTC (`.../backup-20261127T171249702321Z.tar.gz`,
+   84.693.019 bytes, `restore_verified: true`).
+2. Referência antiga (`843bfbbc…`) preservada como
+   `/var/lib/beeia-integrity/baseline-arquivada-20261127T171406Z.json`.
+3. Nova referência: 35.461 entradas (35.447 + os 14 adicionados), SHA-256
+   `47dcb7f664e6282129ae4d4e3d6751836f09fc13f1a13e912a1f9069e4557a0a`.
+4. `check` seguinte: `unchanged`, saída 0. Watchdog às 17:15:56 UTC:
+   `problems: []` e mensagem de recuperação publicada.
+
+**Vai se repetir.** O certbot renova 30 dias antes do vencimento (por volta de
+25/01/2027), criando `*3.pem` e trocando os links de `live/`: o monitor vai acusar
+de novo, e o procedimento é o mesmo. Isso é intencional por ora — troca de
+certificado e de chave é mudança sensível — mas pode virar regra própria no
+`host_integrity.py` (aceitar `archive/` e `live/` quando o certificado novo for do
+Let's Encrypt para o domínio e casar com a chave).
+
+A coleta não foi interrompida: nenhuma etapa reiniciou Docker ou honeypots.
+
 ---
 
 ## 4. Comandos de operação

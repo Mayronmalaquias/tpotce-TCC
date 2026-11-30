@@ -54,6 +54,9 @@ function Dashboard({ onLogout }) {
   const [updatedAt, setUpdatedAt] = useState(null)
   const [stats,     setStats]     = useState(null)
   const [attacks,   setAttacks]   = useState([])
+  // Conta os alertas recebidos pelo WebSocket: a Central de ataques busca de
+  // novo quando ele muda, em vez de esperar o refresh de 30 s.
+  const [alertasAoVivo, setAlertasAoVivo] = useState(0)
   const [chartData, setChartData] = useState([])
   const [geoData,   setGeoData]   = useState([])
   const [loading,   setLoading]   = useState(true)
@@ -94,6 +97,7 @@ function Dashboard({ onLogout }) {
     }
     if (msg.type === 'new_attack') {
       setAttacks(prev => [msg.data, ...prev].slice(0, 200))
+      setAlertasAoVivo(n => n + 1)
       setStats(prev => prev ? {
         ...prev,
         total_attacks:    (prev.total_attacks ?? 0) + 1,
@@ -160,7 +164,7 @@ function Dashboard({ onLogout }) {
             <AttackFeed attacks={attacks} onBlock={handleBlock} onInspect={setInspectedIp} compact />
             <button className="report-callout" onClick={() => setPage('reports')}><span className="callout-icon"><Sparkles size={22} /></span><span><strong>Dos eventos à inteligência.</strong><small>Gere uma análise das ameaças com recomendações de mitigação.</small></span><ArrowUpRight size={21} /></button>
           </>}
-          {page === 'attacks' && <AttackExplorer onBlock={handleBlock} onInspect={setInspectedIp} />}
+          {page === 'attacks' && <AttackExplorer onBlock={handleBlock} onInspect={setInspectedIp} novoAtaque={alertasAoVivo} />}
           {page === 'map' && <GeoMap geoData={geoData} />}
           {page === 'reports' && <><Chat /><Report /></>}
           {page === 'rotulagem' && <Rotulagem />}

@@ -12,6 +12,7 @@ import IpDetail   from './components/IpDetail'
 import Rotulagem  from './components/Rotulagem'
 import LabConsole from './components/LabConsole'
 import AttackSimulations from './components/AttackSimulations'
+import HeatMap from './components/HeatMap'
 import { useWebSocket } from './hooks/useWebSocket'
 import { authFetch, getSession, saveSession, clearSession } from './lib/api'
 import { hora } from './lib/tempo'
@@ -164,6 +165,7 @@ function Dashboard({ onLogout }) {
           {page === 'overview' && <>
             <div className="section-label"><h2>Panorama de ameaças</h2><span>Dados consolidados do ambiente</span></div>
             <div className="analysis-grid"><GeoMap geoData={geoData} /><Charts chartData={chartData} typeCounts={stats?.attack_type_counts ?? {}} /></div>
+            <HeatMap novoAtaque={alertasAoVivo} />
             <div className="section-label"><h2>Atividade recente</h2><button onClick={() => setPage('attacks')}>Explorar ataques <ArrowUpRight size={15} /></button></div>
             <AttackFeed attacks={attacks} onBlock={handleBlock} onInspect={setInspectedIp} compact />
             <button className="report-callout" onClick={() => setPage('reports')}><span className="callout-icon"><Sparkles size={22} /></span><span><strong>Dos eventos à inteligência.</strong><small>Gere uma análise das ameaças com recomendações de mitigação.</small></span><ArrowUpRight size={21} /></button>

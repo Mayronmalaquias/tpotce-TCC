@@ -1,5 +1,6 @@
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -349,6 +350,67 @@ def get_chart_data(hours: int = 24) -> list:
             ORDER  BY hour
         """, {"delta": f"-{hours} hours"}).fetchall()
         return [dict(r) for r in rows]
+
+
+# Mapa de calor: categoria (linha) × janela de tempo (coluna), em horário de
+# Brasília. Cada período tem o tamanho de janela que cabe numa tela: 24 colunas
+# de 1 h, 28 de 6 h ou 30 de 1 dia.
+HEATMAP_PERIODOS = {24: 1, 168: 6, 720: 24}   # horas do período -> horas por janela
+_BRASILIA = timedelta(hours=-3)
+
+
+def _janela(hora_local: datetime, passo: int) -> datetime:
+    if passo == 24:
+        return hora_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    return hora_local.replace(hour=hora_local.hour - hora_local.hour % passo,
+                              minute=0, second=0, microsecond=0)
+
+
+def get_heatmap(hours: int = 168, honeypot: Optional[str] = None) -> dict:
+    passo = HEATMAP_PERIODOS[hours]
+    agora_local = datetime.now(timezone.utc).replace(tzinfo=None) + _BRASILIA
+    ultima = _janela(agora_local, passo)
+    n = hours // passo
+    janelas = [ultima - timedelta(hours=passo * i) for i in range(n - 1, -1, -1)]
+    fmt = "%Y-%m-%d" if passo == 24 else "%Y-%m-%dT%H"
+    chaves = [j.strftime(fmt) for j in janelas]
+    inicio_utc = (janelas[0] - _BRASILIA).strftime("%Y-%m-%d %H:%M:%S")
+
+    local = "datetime(created_at, '-3 hours')"
+    if passo == 24:
+        janela_sql = f"strftime('%Y-%m-%d', {local})"
+    else:
+        janela_sql = (f"strftime('%Y-%m-%dT', {local}) || "
+                      f"printf('%02d', CAST(strftime('%H', {local}) AS INTEGER) / {passo} * {passo})")
+    cond, params = ["created_at >= ?"], [inicio_utc]
+    if honeypot:
+        cond.append("honeypot = ?")
+        params.append(honeypot)
+    with _db() as conn:
+        rows = conn.execute(f"""
+            SELECT {janela_sql} AS janela, attack_type, COUNT(*) AS count
+            FROM   attacks
+            WHERE  {' AND '.join(cond)}
+            GROUP  BY janela, attack_type
+        """, params).fetchall()
+
+    validas = set(chaves)
+    celulas, por_tipo = {}, {}
+    for r in rows:
+        if r["janela"] not in validas or not r["attack_type"]:
+            continue
+        celulas.setdefault(r["attack_type"], {})[r["janela"]] = r["count"]
+        por_tipo[r["attack_type"]] = por_tipo.get(r["attack_type"], 0) + r["count"]
+    tipos = sorted(por_tipo, key=lambda t: -por_tipo[t])
+    return {
+        "hours": hours,
+        "passo_horas": passo,
+        "janelas": chaves,
+        "tipos": [{"attack_type": t, "total": por_tipo[t],
+                   "contagens": [celulas[t].get(k, 0) for k in chaves]} for t in tipos],
+        "total": sum(por_tipo.values()),
+        "maximo": max((c for t in celulas.values() for c in t.values()), default=0),
+    }
 
 
 def get_geo_data() -> list:

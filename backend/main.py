@@ -370,6 +370,17 @@ def chart(hours: int = Query(24, ge=1, le=168)):
     return database.get_chart_data(hours=hours)
 
 
+@api_router.get("/api/attacks/heatmap")
+def heatmap(
+    hours:    int                                    = Query(168),
+    honeypot: Optional[Literal["cowrie", "dionaea"]] = Query(None),
+):
+    """Mapa de calor: sessões por categoria e janela de tempo (horário de Brasília)."""
+    if hours not in database.HEATMAP_PERIODOS:
+        raise HTTPException(status_code=422, detail="Use hours = 24, 168 ou 720.")
+    return database.get_heatmap(hours=hours, honeypot=honeypot)
+
+
 @api_router.get("/api/attacks/top-ips")
 def top_ips(limit: int = Query(10, ge=1, le=50)):
     return database.get_top_ips(limit=limit)

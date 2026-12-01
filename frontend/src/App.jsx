@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Wifi, WifiOff, RefreshCw, LayoutDashboard, Radar, Globe2, Sparkles, LogOut, ArrowUpRight, ShieldCheck, AlertCircle, ChevronRight, Tags } from 'lucide-react'
+import { Wifi, WifiOff, RefreshCw, LayoutDashboard, Radar, Globe2, Sparkles, LogOut, ArrowUpRight, ShieldCheck, AlertCircle, ChevronRight, Tags, FlaskConical } from 'lucide-react'
 import Login, { Brand } from './components/Login'
 import Overview   from './components/Overview'
 import AttackFeed from './components/AttackFeed'
@@ -10,6 +10,7 @@ import Report     from './components/Report'
 import Chat       from './components/Chat'
 import IpDetail   from './components/IpDetail'
 import Rotulagem  from './components/Rotulagem'
+import LabConsole from './components/LabConsole'
 import { useWebSocket } from './hooks/useWebSocket'
 import { authFetch, getSession, saveSession, clearSession } from './lib/api'
 import { hora } from './lib/tempo'
@@ -38,6 +39,7 @@ const NAV = [
   { id: 'map', label: 'Mapa de ameaças', icon: Globe2 },
   { id: 'reports', label: 'Relatórios com IA', icon: Sparkles },
   { id: 'rotulagem', label: 'Rotulagem', icon: Tags },
+  { id: 'lab', label: 'Laboratório', icon: FlaskConical },
 ]
 const TITLES = {
   overview: ['Visão geral', 'Toda a atividade do seu ambiente, em um só lugar.'],
@@ -45,6 +47,7 @@ const TITLES = {
   map: ['Mapa de ameaças', 'Explore a origem geográfica dos ataques registrados.'],
   reports: ['Inteligência de ameaças', 'Pergunte à IA sobre os ataques ou gere um relatório completo.'],
   rotulagem: ['Rotulagem cega', 'Classifique cada sessão da amostra sem ver a previsão do modelo.'],
+  lab: ['Laboratório', 'Teste a conexão com a outra VM do BeeIA e veja o IP que ela observa.'],
 }
 
 function Dashboard({ onLogout }) {
@@ -168,6 +171,7 @@ function Dashboard({ onLogout }) {
           {page === 'map' && <GeoMap geoData={geoData} />}
           {page === 'reports' && <><Chat /><Report /></>}
           {page === 'rotulagem' && <Rotulagem />}
+          {page === 'lab' && <LabConsole />}
           <IpDetail ip={inspectedIp} onClose={() => setInspectedIp(null)} onBlock={handleBlock} />
           <footer className="dashboard-footer"><span>BeeIA / Threat Intelligence</span><span>{updatedAt ? `Última sincronização às ${hora(updatedAt)} (Brasília)` : 'Aguardando sincronização'}</span></footer>
         </main>

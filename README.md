@@ -299,6 +299,7 @@ Para publicar numa instância real (AWS EC2, tier gratuito) — incluindo domín
 | **Conteúdo do banner** (rascunho de 06/09; a versão final é o PDF v1) | [Docs/banner-tcc.md](Docs/banner-tcc.md) |
 | Coleta e avaliação dos classificadores | [md-usotcc/coleta-e-avaliacao.md](md-usotcc/coleta-e-avaliacao.md) |
 | Contenção de saída, integridade e alertas | [md-usotcc/contencao-e-alertas.md](md-usotcc/contencao-e-alertas.md) |
+| Laboratório: diagnóstico entre as duas VMs | [md-usotcc/laboratorio.md](md-usotcc/laboratorio.md) |
 | Roteiro da apresentação (Resultados e Conclusões) | [md-usotcc/apresentacao-resultados-conclusoes.md](md-usotcc/apresentacao-resultados-conclusoes.md) |
 | Documentação por processo | [Docs/Process/](Docs/Process/README.md) |
 | Guia: proteger o dashboard antes de publicar | [md-usotcc/proteger-dashboard.md](md-usotcc/proteger-dashboard.md) |

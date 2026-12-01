@@ -18,6 +18,9 @@ Endpoints REST:
   DEL  /api/block/{ip}
   GET  /api/rotulagem/sessoes | /api/rotulagem/progresso | /api/rotulagem/{revisor}
   PUT  /api/rotulagem/{revisor}/{session_id}   (revisao cega, ver rotulagem.py)
+  GET  /api/lab/presets | /api/lab/runs | /api/lab/runs/{run_id}/events (SSE)
+  POST /api/lab/runs        dispara um preset contra a outra VM (ver lab.py)
+  GET  /__lab/health        sonda vinda da outra VM, autenticada por HMAC
 
 WebSocket:
   WS /ws  → emite { type: "new_attack"|"stats", data: {...} }
@@ -52,6 +55,7 @@ import chat
 import database
 import firewall
 import geo
+import lab
 import llm
 import rotulagem
 import sessao_log
@@ -235,6 +239,7 @@ async def lifespan(app: FastAPI):
     _event_loop = asyncio.get_event_loop()
 
     database.init()
+    lab.init()
     cowrie_classifier.load()
     try:
         dionaea_classifier.load()
@@ -477,7 +482,10 @@ def rotulagem_marca(revisor: str, session_id: str, body: RotuloRequest):
                       body.comportamentos)
 
 
+api_router.include_router(lab.router)
 app.include_router(api_router)
+# Fora do api_router: a outra VM nao tem a API key, autentica por HMAC.
+app.include_router(lab.peer_router)
 
 # ── WebSocket (fora do api_router — usa checagem própria, ver ws_key_is_valid) ─
 

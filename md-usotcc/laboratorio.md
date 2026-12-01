@@ -72,9 +72,13 @@ nunca da requisição.
    sudo systemctl restart beeia-backend
    docker restart nginx
    ```
-7. **Atualize a referência de integridade.** `beeia.conf` e `backend/` mudaram, e o
-   monitor vai alertar, como aconteceu na renovação do certificado. Siga o
-   procedimento de [segurança do host](seguranca-host.md) para aceitar a nova referência.
+7. **Confira a integridade.** O monitor cobre os arquivos do sistema, não o código do
+   app em `~/beeia`. No deploy de 01/12/2026 o `check` deu `unchanged`, sem renovar a
+   referência. Se ele acusar outra coisa, siga o procedimento de
+   [segurança do host](seguranca-host.md):
+   ```bash
+   sudo python3 /opt/beeia-security/host_integrity.py check
+   ```
 
 ## Verificação
 

@@ -47,7 +47,7 @@ src/
     └── tempo.js              ← horários em America/Sao_Paulo
 ```
 
-> O artigo v9 (Seção 4.4) descreve **cinco** componentes: Overview, AttackFeed, Charts, HeatMap e GeoMap. O `HeatMap.jsx` (mapa de calor por janela temporal e categoria) **não existe** no código. No sentido inverso, Central de ataques, terminal da sessão, detalhe de IP e chat existem no código mas não no artigo. Ver [10-limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md).
+> O artigo v9 (Seção 4.4) descreve **cinco** componentes: Overview, AttackFeed, Charts, HeatMap e GeoMap. O `HeatMap.jsx` (mapa de calor por janela temporal e categoria) foi implementado em 01/12/2026, depois do texto final: linhas por tipo de ataque, colunas por janela de tempo em horário de Brasília (24 h em janelas de 1 h, 7 dias em janelas de 6 h ou 30 dias em janelas de 1 dia), escala logarítmica, filtro por honeypot e visão em tabela. Fonte: `GET /api/attacks/heatmap?hours=24|168|720&honeypot=`. No sentido inverso, Central de ataques, terminal da sessão, detalhe de IP e chat existem no código mas não no artigo. Ver [10-limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md).
 
 ## Componentes implementados
 

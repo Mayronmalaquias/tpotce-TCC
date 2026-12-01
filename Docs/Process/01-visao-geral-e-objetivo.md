@@ -11,7 +11,7 @@
 3. **LLM** — gera relatórios em linguagem natural (sumário executivo, análise técnica, recomendações de mitigação) a partir dos dados agregados, e responde perguntas no chat "Pergunte à IA".
 4. **Dashboard em tempo real** — exibe ataques, gráficos e mapa geográfico conforme chegam, com busca no histórico inteiro, log de cada sessão e tela de rotulagem cega.
 
-As quatro camadas estão implementadas e **em operação real na AWS desde 22/08/2026**. Até 12/11/2026, o sistema registrou 82.166 sessões de ataque de 12.037 IPs e 151 países. O que ainda falta (retreino do Cowrie com tráfego real, apuração da rotulagem cega, `HeatMap.jsx`) está em [10-limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md).
+As quatro camadas estão implementadas e **em operação real na AWS desde 22/08/2026**. Até 12/11/2026, o sistema registrou 82.166 sessões de ataque de 12.037 IPs e 151 países. O que ainda falta (retreino do Cowrie com tráfego real, resolver as discordâncias da rotulagem cega e levar a apuração ao artigo) está em [10-limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md).
 
 ## Problema que resolve
 

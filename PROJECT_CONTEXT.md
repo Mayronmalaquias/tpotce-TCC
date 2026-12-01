@@ -212,7 +212,7 @@ Fluxo: carga inicial via REST (`/api/stats`, `/api/attacks`, `/api/attacks/chart
 
 ### O que **não** está implementado (apesar de aparecer no artigo)
 
-- **Componente `HeatMap.jsx`** — o artigo v9 (Seção 4.4) ainda cita um HeatMap "por janela temporal e categoria" entre os cinco componentes; no código não existe esse componente nem a rota `/api/attacks/heatmap`. O que existe é o mapa geográfico com círculos por IP.
+- ~~**Componente `HeatMap.jsx`**~~ — implementado em 01/12/2026 (`frontend/src/components/HeatMap.jsx` + `GET /api/attacks/heatmap`), atendendo à Seção 4.4 do artigo v9.
 - **Validação com Hydra/Metasploit** — descrita no artigo (Seção 5.2, latência < 2 s) como validação experimental; não há scripts, harness de teste ou evidências no repositório.
 - **Bloqueio automático em produção** — implementado, mas desativado de propósito durante a coleta real (bloquear o atacante interromperia a captura).
 - **Exportação STIX/TAXII / integração MISP** — mencionado como trabalho futuro no artigo, não iniciado.
@@ -281,7 +281,7 @@ Com base nas lacunas entre artigo e código, e no cronograma do projeto:
 
 1. ~~Integrar honeypot Dionaea~~ — **concluído em 2026-07-29**: serviço no `docker-compose.yml`, pipeline sintético e modelo próprio em `ml/dionaea/` (10 features), integração completa no backend e frontend. Detalhes em [`Docs/Process/12-honeypot-dionaea.md`](Docs/Process/12-honeypot-dionaea.md). Pendência residual: validar portas/volumes/schema do `dionaea.json` contra um deploy real (a config atual é best-effort).
 2. ~~Implementar o módulo LLM~~ — **concluído em 2026-07-28**: `backend/llm.py` + rota `GET /api/report`, API Anthropic, modelo `claude-haiku-4-5` (configurável). Frontend consome via `Report.jsx`.
-3. **Componente `HeatMap.jsx`** no frontend + rota `/api/attacks/heatmap` no backend (intensidade por janela temporal × categoria).
+3. ~~**Componente `HeatMap.jsx`**~~ — **concluído em 2026-12-01**: rota `/api/attacks/heatmap` e componente no painel Visão geral.
 4. **Formalizar validação experimental:** scripts/harness reproduzível para os testes citados (Hydra para brute force, Metasploit para command injection, medição de latência sessão→dashboard) — hoje são apenas descritos em texto, sem artefato versionado.
 5. **Retreinamento com dados reais**: ~~Dionaea~~ — **concluído em setembro/2026** (`train_real.py`, 7 features, rótulos por regras). **Cowrie ainda pendente** — continua com o modelo sintético.
 6. **Apuração da rotulagem cega** (200 sessões, dois revisores) e incorporação das métricas reais (matriz de confusão, F1 por classe, concordância entre revisores) ao texto.
@@ -331,7 +331,7 @@ Ao gerar ou alterar código neste repositório, siga:
 
 ### Regras específicas
 
-1. **Não confundir o que está no artigo com o que está implementado.** O artigo (TCC1) já descrevia Dionaea, LLM, HeatMap e Red Teaming — Dionaea e LLM foram implementados (2026-07-28/29); HeatMap e Red Teaming ainda não. No sentido inverso, o chat com a IA, a Central de ataques e o log da sessão (novembro/2026) existem no código mas não estão no artigo v9. Ao propor mudanças, deixe claro se está *implementando algo que o artigo já promete* ou *implementando algo novo além do artigo* — isso importa para a coerência da defesa do TCC.
+1. **Não confundir o que está no artigo com o que está implementado.** O artigo (TCC1) já descrevia Dionaea, LLM, HeatMap e Red Teaming — Dionaea e LLM foram implementados (2026-07-28/29) e o HeatMap em 2026-12-01; Red Teaming e os testes com Hydra/Metasploit não. No sentido inverso, o chat com a IA, a Central de ataques e o log da sessão (novembro/2026) existem no código mas não estão no artigo v9. Ao propor mudanças, deixe claro se está *implementando algo que o artigo já promete* ou *implementando algo novo além do artigo* — isso importa para a coerência da defesa do TCC.
 2. **Priorize simplicidade e prazo curto** — é um projeto de TCC com prazos apertados, não um produto comercial. Evite abstrações prematuras (ex. ORM, filas de mensagens, microserviços) a menos que explicitamente solicitado.
 3. **Mantenha o formato de log de cada honeypot idêntico entre sintético e real** — decisão de design deliberada (citada no artigo, seção 4.2, e replicada para o Dionaea) para eliminar divergência treino/produção. Alterações em `generate_logs.py`/`generate_dionaea_logs.py` devem preservar o schema de eventos assumido pelo respectivo classificador.
 4. **Comunicação em português, direta e objetiva**, alinhada ao estilo dos READMEs existentes.

@@ -216,7 +216,7 @@ rotulagem em que os próprios humanos discordam não sustenta conclusão.
 
 ## 4. O que fica pendente
 
-1. ~~**Concluir a rotulagem manual das 200 sessões**~~ — feita em outubro/2026 na tela de rotulagem; falta a apuração. Texto original: A verdade-terreno requer
+1. ~~**Concluir a rotulagem manual das 200 sessões**~~ — feita em outubro/2026 na tela de rotulagem e apurada em 01/12/2026 (resultados em [09-resultados-e-experimentos.md](../Docs/Process/09-resultados-e-experimentos.md#avaliação-com-rótulos-humanos)). Texto original: A verdade-terreno requer
    anotação humana independente; nenhum rótulo foi sintetizado automaticamente
    para evitar contaminação metodológica antes da apuração formal.
 2. **Investigação das classes não observadas em produção:** Duas das quatro

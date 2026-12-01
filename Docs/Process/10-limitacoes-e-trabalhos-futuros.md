@@ -7,7 +7,7 @@ Este documento cruza as **limitações reconhecidas pelo artigo** (Seção 6.2) 
 ## Limitações reconhecidas no artigo (Seção 6.2)
 
 - **Treinamento inicial só com dados sintéticos.** A Seção 5.5 mostrou o custo disso: o modelo sintético do Dionaea colapsou no tráfego real. O Dionaea já foi retreinado; o **Cowrie ainda usa o modelo sintético**.
-- **Rotulagem cega concluída, mas a apuração das métricas sobre dados reais ainda não foi incorporada ao artigo.**
+- **Rotulagem cega concluída e apurada em 01/12/2026, mas ainda fora do artigo.** Cowrie com kappa de 0,82 e 61% das sessões fora da taxonomia. Dionaea com kappa de só 0,29: as discordâncias precisam ser resolvidas antes de usar os números. Ver [09](09-resultados-e-experimentos.md#avaliação-com-rótulos-humanos).
 - **`exploit_attempt` com F1 de só 0,333**, porque exige features das chamadas de procedimento remoto do Windows (DCERPC).
 - **Dependência do ip-api.com**: limite de 45 req/min, podendo gerar lacunas geográficas em alta volumetria.
 - **Bloqueio automático desativado de propósito** durante a coleta, porque bloquear os atacantes interromperia a captura.
@@ -22,7 +22,7 @@ Este documento cruza as **limitações reconhecidas pelo artigo** (Seção 6.2) 
 | Módulo LLM de relatórios | ✅ | ✅ | `backend/llm.py` |
 | Tela de rotulagem cega | ✅ | ✅ | `Rotulagem.jsx`, `backend/rotulagem.py` |
 | Classificação em tempo real + auto-bloqueio | ✅ | ✅ | Auto-bloqueio desativado na coleta |
-| Componente `HeatMap.jsx` (mapa de calor por janela temporal e categoria) | ✅ (Seção 4.4) | ❌ | Não existe o componente nem a rota `/api/attacks/heatmap`; o que existe é o mapa geográfico com círculos por IP |
+| Componente `HeatMap.jsx` (mapa de calor por janela temporal e categoria) | ✅ (Seção 4.4) | ✅ | Implementado em 01/12/2026: `HeatMap.jsx` no painel Visão geral e `GET /api/attacks/heatmap` |
 | Testes com Hydra/Metasploit (latência < 2 s) | ✅ (Seção 5.2) | ❌ | Nenhum script ou evidência versionada |
 | Chat "Pergunte à IA" | ❌ | ✅ | Adicionado em novembro/2026, depois do texto final |
 | Central de ataques com filtros no histórico inteiro | ❌ | ✅ | Idem |
@@ -33,10 +33,10 @@ Este documento cruza as **limitações reconhecidas pelo artigo** (Seção 6.2) 
 
 ## Pendências de curto prazo
 
-1. **Apurar a rotulagem cega** (`data_pipeline/avaliar_amostra.py`) e incorporar as métricas reais ao texto.
+1. ~~**Apurar a rotulagem cega**~~: feito em 01/12/2026. Falta resolver as 52 discordâncias entre os revisores e incorporar as métricas ao texto.
 2. **Retreinar o Cowrie com tráfego real**, incluindo uma classe para as sessões que só abrem e fecham a conexão (56% da amostra).
 3. **Features de DCERPC** para melhorar `exploit_attempt`.
-4. **`HeatMap.jsx`**: implementar ou retirar do texto.
+4. ~~**`HeatMap.jsx`**~~: implementado em 01/12/2026.
 5. **Harness reproduzível** para os testes de latência com Hydra/Metasploit.
 
 ## Trabalhos futuros (Seção 6.3 do artigo v9)

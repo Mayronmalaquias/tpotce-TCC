@@ -77,7 +77,44 @@ Mesmo sem ver a contagem de logins, o modelo reconhece a força bruta com **F1 d
 
 ## Avaliação com rótulos humanos
 
-Amostra de **200 sessões**, sorteada do banco sem interseção com o treino, rotulada às cegas pelos dois autores (sem ver a previsão do modelo) na tela de rotulagem do painel. A apuração (matriz de confusão, F1 por classe, concordância entre revisores) ainda não foi incorporada ao artigo. Procedimento em [`md-usotcc/coleta-e-avaliacao.md`](../../md-usotcc/coleta-e-avaliacao.md).
+Amostra de **200 sessões**, sorteada do banco sem interseção com o treino, rotulada às cegas pelos dois autores (sem ver a previsão do modelo) na tela de rotulagem do painel. Procedimento em [`md-usotcc/coleta-e-avaliacao.md`](../../md-usotcc/coleta-e-avaliacao.md).
+
+**Apurada em 01/12/2026, ainda não incorporada ao artigo.** Os dois revisores rotularam as 200 sessões. A apuração rodou na VM com `importar_rotulos.py` e `avaliar_amostra.py`, sobre uma cópia da planilha. Os resultados ficaram em `data/avaliacao/apuracao-20261201/` na VM (fora do git, porque têm IDs de sessão e IPs). Sessão em que os revisores discordam não vira gabarito e fica fora das métricas.
+
+**Desenho da amostra:** não é proporcional. Cada classe prevista teve piso de 10 sessões (`amostra.json`). Por isso estas métricas não se estendem direto ao total coletado.
+
+### Cowrie (134 sessões, modelo sintético)
+
+**Concordância entre revisores:** 89,6%, **kappa de Cohen 0,82**. É alta, então o gabarito é confiável.
+
+**Achado principal:** em **73 das 120 sessões com consenso (61%)**, os dois revisores marcaram `fora_da_taxonomia`. São sessões que abrem e fecham a conexão sem tentar login, e nenhuma classe do modelo as descreve. O modelo chamou **todas as 73 de `brute_force`**.
+
+| Tratamento de `fora_da_taxonomia` | Sessões | Acurácia | F1-macro |
+|---|---|---|---|
+| Excluída do cálculo | 47 | 97,9% | 0,619 |
+| Contada como classe real | 120 | 38,3% | 0,350 |
+
+- Com a exclusão: `brute_force` tem F1 de 1,000 (n = 43), `recon` 0,857 (n = 3) e `command_injection` 0,000 (n = 1). As duas últimas têm suporte baixo demais para concluir algo.
+- Contando como classe: a precisão de `brute_force` cai para **0,371**. Quase dois terços do que o modelo chama de força bruta não é força bruta.
+- Em 93,4% das sessões com comportamentos marcados, a classe prevista está entre os comportamentos que os revisores viram.
+
+### Dionaea (65 sessões, modelo retreinado com tráfego real)
+
+**Concordância entre revisores:** 41,5%, **kappa de Cohen 0,29** (concordância fraca). Houve 38 discordâncias. A maioria é `fora_da_taxonomia` contra `service_probe`: o revisor 1 marcou 23 sessões como fora da taxonomia, e o revisor 2, só uma. Os dois usaram critérios diferentes, e **as métricas abaixo têm pouco valor até as discordâncias serem resolvidas em conjunto**.
+
+| Sessões com consenso | Acurácia | F1-macro |
+|---|---|---|
+| 27 | 77,8% | 0,566 |
+
+- `credential_bruteforce`: F1 de 0,947 (n = 10). `connection_flood`: 0,818 (n = 13). `service_probe`: 0,500 (n = 4).
+- `exploit_attempt` e `malware_download` não tiveram nenhuma sessão com consenso.
+- Em 79,6% das sessões com comportamentos marcados, a classe prevista está entre os comportamentos observados.
+
+### Pendências
+
+1. **Resolver as 52 discordâncias** (14 no Cowrie e 38 no Dionaea) com os dois revisores juntos, definindo antes o critério de `fora_da_taxonomia` no Dionaea. Depois, rodar a apuração de novo.
+2. **Uma sessão da amostra do Dionaea veio do IP residencial da equipe.** Ela caiu numa discordância e não entrou nas métricas, mas esse IP precisa entrar em `excluded_ips.local.txt`.
+3. **Cowrie:** os números confirmam a falta de uma classe para conexões sem login. Esse é o primeiro ajuste do retreino com tráfego real.
 
 ## Discussão — contribuições (Seção 6.1 do artigo v9)
 

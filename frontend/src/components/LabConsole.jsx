@@ -88,6 +88,7 @@ export default function LabConsole() {
   const [runs, setRuns] = useState([])
   const [linhas, setLinhas] = useState([{ tom: 'dim', texto: 'Laboratório BeeIA. Digite help para ver os comandos.' }])
   const [texto, setTexto] = useState('')
+  const [simulation, setSimulation] = useState({ honeypot: 'cowrie', text: '' })
   const [ativo, setAtivo] = useState(null)       // run_id sendo acompanhado
   const [ocupado, setOcupado] = useState(false)
   const ctrlRef = useRef(null)
@@ -155,10 +156,10 @@ export default function LabConsole() {
     carregaRuns()
   }, [escreve, carregaRuns])
 
-  const dispara = useCallback(async body => {
+  const dispara = useCallback(async (body, path = '/api/lab/runs') => {
     setOcupado(true)
     try {
-      const res = await authFetch('/api/lab/runs', {
+      const res = await authFetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -168,12 +169,14 @@ export default function LabConsole() {
         const msg = res.status === 429 ? 'Muitas execuções seguidas. Espere alguns minutos.'
           : typeof dados.detail === 'string' ? dados.detail : 'Pedido recusado pelo servidor.'
         escreve([{ tom: 'erro', texto: `✗ ${msg}` }])
-        return
+        return false
       }
       carregaRuns()
       acompanha(dados.run_id)
+      return true
     } catch {
       escreve([{ tom: 'erro', texto: '✗ Falha de conexão com o servidor.' }])
+      return false
     } finally {
       setOcupado(false)
     }
@@ -252,6 +255,35 @@ export default function LabConsole() {
       </section>
 
       <div className="lab-coluna">
+        <form className="lab-runs bg-surface-800 rounded-xl border border-surface-700 p-4 space-y-3"
+          onSubmit={async e => {
+            e.preventDefault()
+            const submitted = simulation
+            if (await dispara(submitted, '/api/lab/simulations')) {
+              setSimulation(current => current === submitted ? { ...submitted, text: '' } : current)
+            }
+          }}>
+          <h2>Terminal de simulação</h2>
+          <label className="block">
+            Honeypot simulado
+            <select className="ml-2 bg-surface-900" value={simulation.honeypot}
+              onChange={e => setSimulation({ ...simulation, honeypot: e.target.value })}>
+              <option value="cowrie">Cowrie · sessão SSH</option>
+              <option value="dionaea">Dionaea · conexões a serviços</option>
+            </select>
+          </label>
+          <label className="block">
+            {simulation.honeypot === 'cowrie' ? 'Digite as linhas da sessão SSH simulada.' :
+              'Descreva as conexões simuladas, uma por linha.'}
+            <textarea className="mt-2 block w-full rounded bg-surface-900 p-2 font-mono"
+              rows={4} required maxLength={512} value={simulation.text}
+              onChange={e => setSimulation({ ...simulation, text: e.target.value })} />
+          </label>
+          <p>O painel de destino exibirá o texto na aba Ataques. Use dados fictícios.</p>
+          <button className="primary-button" disabled={!info?.pronto || ocupadoOuAtivo || !simulation.text.trim()}>
+            Enviar simulação
+          </button>
+        </form>
         <div className="term-janela lab-term">
           <div className="term-barra">
             <span className="term-luzes" aria-hidden="true"><i /><i /><i /></span>

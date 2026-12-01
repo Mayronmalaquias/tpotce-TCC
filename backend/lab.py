@@ -30,6 +30,8 @@ nunca entram na coleta real nem na amostra de avaliação.
 """
 
 import asyncio
+import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -42,12 +44,12 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 import requests
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ratelimit import RateLimiter, client_ip
 
@@ -126,16 +128,19 @@ PRESETS = {
 }
 ATTACK_DEMOS = {
     "demo-brute-force": {
+        "honeypot": "cowrie",
         "titulo": "Força bruta · Cowrie",
         "mede": "Demonstra como falhas repetidas de autenticação podem sinalizar adivinhação de senhas.",
         "esperado": "Alerta sintético de tentativas repetidas de login.",
     },
     "demo-port-scan": {
+        "honeypot": "dionaea",
         "titulo": "Varredura de portas · Dionaea",
         "mede": "Demonstra como contatos com portas diferentes podem indicar descoberta de serviços.",
         "esperado": "Alerta sintético de atividade em múltiplas portas.",
     },
     "demo-command": {
+        "honeypot": "cowrie",
         "titulo": "Comandos suspeitos · Cowrie",
         "mede": "Demonstra como uma sequência de comandos incomum pode indicar atividade suspeita em uma sessão.",
         "esperado": "Alerta sintético de atividade suspeita após o login.",
@@ -144,6 +149,22 @@ ATTACK_DEMOS = {
 PRESETS.update({key: {**demo, "rede": True, "synthetic": True}
                 for key, demo in ATTACK_DEMOS.items()})
 COMMANDS = {f"run {p}": p for p in PRESETS}
+FREE_TEXT_SCENARIOS = {"cowrie": "demo-command", "dionaea": "demo-port-scan"}
+
+
+class SimulationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    honeypot: Literal["cowrie", "dionaea"]
+    text: Annotated[str, Field(min_length=1, max_length=512)]
+
+    @field_validator("text")
+    @classmethod
+    def validate_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value or any(not char.isprintable() and char not in "\n\r\t" for char in value):
+            raise ValueError("Informe texto de demonstração válido.")
+        return value
 
 
 # ── armazenamento ─────────────────────────────────────────────────────────────
@@ -268,10 +289,13 @@ def _hmac(secret: str, msg: bytes) -> str:
     return hmac.new(secret.encode(), msg, hashlib.sha256).hexdigest()
 
 
-def request_signature(secret: str, run_id: str, probe: int, ts: int, scenario: str = "") -> str:
+def request_signature(secret: str, run_id: str, probe: int, ts: int, scenario: str = "",
+                      transcript: str = "") -> str:
     fields = ["req", "GET", PROBE_PATH, run_id, str(probe), str(ts)]
     if scenario:
         fields.append(scenario)
+    if transcript:
+        fields.append(transcript)
     return _hmac(secret, "\n".join(fields).encode())
 
 
@@ -333,6 +357,7 @@ def lab_health(
     x_lab_timestamp: Annotated[int, Header()],
     x_lab_signature: Annotated[str, Header(max_length=64)],
     x_lab_scenario: Annotated[str, Header(max_length=32)] = "",
+    x_lab_transcript: Annotated[str, Header(max_length=3000)] = "",
 ):
     started = time.perf_counter()
     if not (enabled() and _secret_ok()):
@@ -345,9 +370,19 @@ def lab_health(
         raise HTTPException(401, "Relógios das VMs fora de sincronia (mais de 30 s).")
     if x_lab_scenario and x_lab_scenario not in ATTACK_DEMOS:
         raise HTTPException(422, "Cenário fora do catálogo.")
-    esperado = request_signature(_secret(), run_id, x_lab_probe, x_lab_timestamp, x_lab_scenario)
+    esperado = request_signature(_secret(), run_id, x_lab_probe, x_lab_timestamp,
+                                 x_lab_scenario, x_lab_transcript)
     if not hmac.compare_digest(esperado, x_lab_signature):
         raise HTTPException(401, "Assinatura inválida — confira LAB_SHARED_SECRET nas duas VMs.")
+    simulation = None
+    if x_lab_transcript:
+        try:
+            decoded = base64.b64decode(x_lab_transcript, validate=True).decode("utf-8")
+            simulation = SimulationInput.model_validate_json(decoded)
+            if FREE_TEXT_SCENARIOS[simulation.honeypot] != x_lab_scenario:
+                raise ValueError("Cenário divergente.")
+        except (ValueError, binascii.Error):
+            raise HTTPException(422, "Sessão de demonstração inválida.")
     if not _primeira_vez(run_id, x_lab_probe):
         raise HTTPException(409, "Sonda repetida.")
 
@@ -360,7 +395,10 @@ def lab_health(
     }
     if x_lab_scenario:
         observation["scenario"] = x_lab_scenario
-    _registra_recebida(run_id, observation)
+    _registra_recebida(run_id, {**observation, "simulation": simulation.model_dump()}
+                       if simulation else observation)
+    if simulation:
+        observation["transcript_sha256"] = hashlib.sha256(x_lab_transcript.encode()).hexdigest()
     observation["server_ms"] = round((time.perf_counter() - started) * 1000, 2)
     print(f"[Lab] sonda recebida run={run_id} probe={x_lab_probe} "
           f"origem={observation['observed_source_ip']} request_id={observation['request_id']}")
@@ -382,17 +420,19 @@ def _peer_get(url: str, headers: dict) -> requests.Response:
                         allow_redirects=False, verify=_peer_verify())
 
 
-def _probe(run_id: str, probe: int, total: int, scenario: str = "") -> dict:
+def _probe(run_id: str, probe: int, total: int, scenario: str = "", transcript: str = "") -> dict:
     url = _peer_url() + PROBE_PATH
     ts = int(time.time())
     headers = {
         "X-Lab-Run-ID": run_id,
         "X-Lab-Probe": str(probe),
         "X-Lab-Timestamp": str(ts),
-        "X-Lab-Signature": request_signature(_secret(), run_id, probe, ts, scenario),
+        "X-Lab-Signature": request_signature(_secret(), run_id, probe, ts, scenario, transcript),
     }
     if scenario:
         headers["X-Lab-Scenario"] = scenario
+    if transcript:
+        headers["X-Lab-Transcript"] = transcript
     append(run_id, "request_started", {"probe": probe, "total": total, "url": url, "source": "generator"})
     started = time.perf_counter()
     try:
@@ -423,6 +463,8 @@ def _probe(run_id: str, probe: int, total: int, scenario: str = "") -> dict:
         if (obs.get("run_id") != run_id or obs.get("probe") != probe
                 or obs.get("scenario", "") != scenario):
             raise ProbeError("resposta de outra execução — descartada")
+        if transcript and obs.get("transcript_sha256") != hashlib.sha256(transcript.encode()).hexdigest():
+            raise ProbeError("O destino não confirmou o texto da simulação.")
         observado = {
             "probe": probe,
             "observed_source_ip": str(obs["observed_source_ip"]),
@@ -450,7 +492,7 @@ def _demo_timeout(run_id: str):
                                  "source": "synthetic"})
 
 
-def _executa(run_id: str, preset: str):
+def _executa(run_id: str, preset: str, transcript: str = ""):
     try:
         _set_status(run_id, "running")
         if preset == "demo-timeout":
@@ -461,7 +503,7 @@ def _executa(run_id: str, preset: str):
         for i in range(1, total + 1):
             if i > 1:
                 time.sleep(LATENCY_INTERVAL_S)
-            medidas.append(_probe(run_id, i, total, preset if preset in ATTACK_DEMOS else ""))
+            medidas.append(_probe(run_id, i, total, preset if preset in ATTACK_DEMOS else "", transcript))
         resumo = {}
         if preset == "latency":
             rtts = [m["rtt"] for m in medidas]
@@ -477,8 +519,8 @@ def _executa(run_id: str, preset: str):
         _finaliza(run_id, "failed", {"message": f"erro interno: {type(e).__name__}"})
 
 
-def start_worker(run_id: str, preset: str) -> threading.Thread:
-    t = threading.Thread(target=_executa, args=(run_id, preset), name=f"lab-{run_id[:8]}", daemon=True)
+def start_worker(run_id: str, preset: str, transcript: str = "") -> threading.Thread:
+    t = threading.Thread(target=_executa, args=(run_id, preset, transcript), name=f"lab-{run_id[:8]}", daemon=True)
     t.start()
     return t
 
@@ -529,6 +571,28 @@ def create_run(body: RunInput, request: Request):
 @router.get("/runs")
 def runs(limit: int = Query(30, ge=1, le=100)):
     return list_runs(limit)
+
+
+@router.post("/simulations", status_code=202, dependencies=[Depends(_run_rate_limit)])
+def create_simulation(body: SimulationInput, request: Request):
+    _exige_pronto()
+    preset = FREE_TEXT_SCENARIOS[body.honeypot]
+    transcript = base64.b64encode(body.model_dump_json().encode("utf-8")).decode("ascii")
+    run_id = enqueue(preset, client_ip(request))
+    start_worker(run_id, preset, transcript)
+    return {"run_id": run_id, "preset": preset}
+
+
+@router.get("/simulations")
+def incoming_simulations():
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT e.run_id, e.ts, e.data FROM events e JOIN runs r USING (run_id) "
+            "WHERE r.direction = 'incoming' AND e.type = 'attack_demo' "
+            "ORDER BY e.ts DESC LIMIT 30"
+        )
+        return [{"run_id": row["run_id"], "ts": row["ts"], **json.loads(row["data"])}
+                for row in rows]
 
 
 def _sse(seq: int, tipo: str, data) -> str:

@@ -33,6 +33,15 @@ abra **Laboratório → Execuções recentes** e selecione a execução marcada
 **recebida**. O alerta fica no banco do laboratório. Atualize as duas VMs
 para que ambas reconheçam os novos cenários.
 
+### Terminal de simulação
+
+Em **Laboratório → Terminal de simulação**, selecione **Cowrie** para escrever
+uma sessão SSH fictícia ou **Dionaea** para descrever conexões fictícias a
+serviços. Envie até 512 caracteres de texto. Na outra VM, abra **Ataques →
+Simulações recebidas** e expanda a sessão identificada como **Simulação**.
+O painel mostra o texto, a explicação do cenário e o IP observado na entrega.
+As linhas são exibidas como texto e os registros ficam em `data/lab.db`.
+
 O console também aceita `help`, `runs`, `open <run_id>` e `clear`. Esses comandos rodam no
 navegador. O backend só aceita os `run ...` acima, com o texto exato. Também aceita
 o `preset_id` enviado pelos botões. Campos extras, argumentos e comandos desconhecidos

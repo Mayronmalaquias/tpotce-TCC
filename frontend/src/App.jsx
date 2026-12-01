@@ -11,6 +11,7 @@ import Chat       from './components/Chat'
 import IpDetail   from './components/IpDetail'
 import Rotulagem  from './components/Rotulagem'
 import LabConsole from './components/LabConsole'
+import AttackSimulations from './components/AttackSimulations'
 import { useWebSocket } from './hooks/useWebSocket'
 import { authFetch, getSession, saveSession, clearSession } from './lib/api'
 import { hora } from './lib/tempo'
@@ -167,7 +168,10 @@ function Dashboard({ onLogout }) {
             <AttackFeed attacks={attacks} onBlock={handleBlock} onInspect={setInspectedIp} compact />
             <button className="report-callout" onClick={() => setPage('reports')}><span className="callout-icon"><Sparkles size={22} /></span><span><strong>Dos eventos à inteligência.</strong><small>Gere uma análise das ameaças com recomendações de mitigação.</small></span><ArrowUpRight size={21} /></button>
           </>}
-          {page === 'attacks' && <AttackExplorer onBlock={handleBlock} onInspect={setInspectedIp} novoAtaque={alertasAoVivo} />}
+          {page === 'attacks' && <>
+            <AttackSimulations />
+            <AttackExplorer onBlock={handleBlock} onInspect={setInspectedIp} novoAtaque={alertasAoVivo} />
+          </>}
           {page === 'map' && <GeoMap geoData={geoData} />}
           {page === 'reports' && <><Chat /><Report /></>}
           {page === 'rotulagem' && <Rotulagem />}

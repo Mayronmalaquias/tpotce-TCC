@@ -8,6 +8,7 @@ apontando para a própria app (o modo "uma VM só"), lida pelo SSE.
 
     python backend/tests/test_lab.py
 """
+import base64
 import os
 import sys
 import tempfile
@@ -76,6 +77,37 @@ class Base(unittest.TestCase):
 
 
 class TesteCatalogo(Base):
+    def test_simulacao_com_texto_aparece_na_lista_do_destino(self):
+        run_id = str(uuid.uuid4())
+        timestamp = int(time.time())
+        scenario = "demo-command"
+        body = lab.SimulationInput(honeypot="cowrie", text="sessão fictícia\n<exemplo>")
+        transcript = base64.b64encode(body.model_dump_json().encode()).decode()
+        headers = {
+            "X-Lab-Run-ID": run_id,
+            "X-Lab-Probe": "1",
+            "X-Lab-Timestamp": str(timestamp),
+            "X-Lab-Scenario": scenario,
+            "X-Lab-Transcript": transcript,
+            "X-Lab-Signature": lab.request_signature(SEGREDO, run_id, 1, timestamp, scenario),
+        }
+        self.assertEqual(self.client.get(lab.PROBE_PATH, headers=headers).status_code, 401)
+        headers["X-Lab-Signature"] = lab.request_signature(
+            SEGREDO, run_id, 1, timestamp, scenario, transcript)
+        self.assertEqual(self.client.get(lab.PROBE_PATH, headers=headers).status_code, 200)
+        received, = self.client.get("/api/lab/simulations").json()
+        self.assertEqual(received["run_id"], run_id)
+        self.assertEqual(received["source"], "synthetic")
+        self.assertEqual(received["simulation"], body.model_dump())
+
+    def test_simulacao_disparada_confirma_entrega(self):
+        response = self.client.post("/api/lab/simulations", json={
+            "honeypot": "dionaea", "text": "Conexão fictícia a um serviço."
+        })
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(self.espera_final(response.json()["run_id"])["status"], "completed")
+        self.assertEqual(self.client.get("/api/lab/simulations").json(), [])
+
     def test_demo_remota_registra_cenario_autenticado(self):
         run_id = str(uuid.uuid4())
         ts = int(time.time())

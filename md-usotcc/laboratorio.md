@@ -27,11 +27,18 @@ VM A · painel ◄── SSE /api/lab/runs/{id}/events ── eventos gravados e
 | `run demo-brute-force` | envia à outra VM a demonstração de falhas repetidas de login | aviso sintético de força bruta |
 | `run demo-port-scan` | envia à outra VM a demonstração de atividade em portas diferentes | aviso sintético de descoberta de serviços |
 | `run demo-command` | envia à outra VM a demonstração de atividade suspeita após login | aviso sintético de comandos suspeitos |
+| `run demo-hydra` | demonstra falhas de autenticação SSH em sequência | exemplo sintético de força bruta |
+| `run demo-metasploit` | demonstra uma entrada sinalizada como tentativa de injeção | exemplo sintético de injeção de comando |
 
-As três demonstrações remotas usam a sonda assinada já existente. Na outra VM,
+As demonstrações remotas usam a sonda assinada já existente. Na outra VM,
 abra **Laboratório → Execuções recentes** e selecione a execução marcada
 **recebida**. O alerta fica no banco do laboratório. Atualize as duas VMs
 para que ambas reconheçam os novos cenários.
+
+Os dois presets aparecem em **Ataques → Simulações recebidas**, com descrição
+e log fictício. O TCC1 relata experimentos com Hydra e Metasploit. O repositório
+não contém os scripts ou evidências para verificar esse relato.
+[Registro dos experimentos](../Docs/Process/09-resultados-e-experimentos.md).
 
 ### Terminal de simulação
 

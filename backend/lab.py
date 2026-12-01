@@ -127,6 +127,18 @@ PRESETS = {
     },
 }
 ATTACK_DEMOS = {
+    "demo-hydra": {
+        "honeypot": "cowrie",
+        "titulo": "Hydra · tentativas de login SSH",
+        "mede": "Hydra automatiza tentativas de autenticação. Falhas de login em sequência ilustram um possível sinal de força bruta.",
+        "esperado": "O log fictício do Cowrie mostra tentativas de login recusadas.",
+    },
+    "demo-metasploit": {
+        "honeypot": "cowrie",
+        "titulo": "Metasploit · tentativa de injeção de comando",
+        "mede": "Metasploit reúne módulos de testes de segurança. Este cenário ilustra a tentativa de fazer um serviço interpretar dados recebidos como comandos.",
+        "esperado": "O log fictício mostra uma entrada suspeita, conforme o cenário de injeção descrito no TCC1.",
+    },
     "demo-brute-force": {
         "honeypot": "cowrie",
         "titulo": "Força bruta · Cowrie",

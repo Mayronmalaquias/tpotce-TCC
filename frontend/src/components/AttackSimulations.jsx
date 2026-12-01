@@ -11,6 +11,8 @@ import SessionTerminal from './SessionTerminal'
 // O texto vem da outra VM: o React o escapa e nada vira HTML.
 
 const CENARIOS = {
+  'demo-hydra':       { honeypot: 'cowrie', tipo: 'brute_force' },
+  'demo-metasploit':  { honeypot: 'cowrie', tipo: 'command_injection' },
   'demo-brute-force': { honeypot: 'cowrie', tipo: 'brute_force' },
   'demo-command':     { honeypot: 'cowrie', tipo: 'command_injection' },
   'demo-port-scan':   { honeypot: 'dionaea', tipo: 'port_scan' },
@@ -18,6 +20,12 @@ const CENARIOS = {
 
 // Linhas ilustrativas dos botões de demonstração, que não mandam texto.
 const EXEMPLOS = {
+  'demo-hydra': ['exemplo-1', 'exemplo-2', 'exemplo-3'].map(password => ({
+    ev: 'login.failed', username: 'usuario-ficticio', password,
+  })),
+  'demo-metasploit': [
+    { ev: 'command.input', input: '[entrada fictícia sinalizada como tentativa de injeção]' },
+  ],
   'demo-brute-force': [
     { ev: 'login.failed', username: 'root', password: '123456' },
     { ev: 'login.failed', username: 'root', password: 'password' },
@@ -167,6 +175,7 @@ export default function AttackSimulations() {
                     <td className="px-4 py-2"><Badge type={log.sessao.attack_type} /></td>
                     <td className="px-4 py-2 text-slate-300 text-xs">
                       {s.titulo}
+                      {s.mede && <p className="mt-1 text-slate-400">{s.mede}</p>}
                       {s.simulation?.text && <span className="sim-texto" title="Texto escrito no terminal de simulação">texto livre</span>}
                     </td>
                     <td className="px-4 py-2 text-slate-300 text-xs exp-num">{log.total}</td>

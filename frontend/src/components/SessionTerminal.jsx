@@ -69,14 +69,16 @@ function montaLinhas(log, tecnicos) {
   return linhas
 }
 
-export default function SessionTerminal({ sessionId, onClose, onInspect }) {
-  const [log, setLog] = useState(null)
+// `preloaded` recebe um log já montado (simulações do Laboratório): nada é
+// buscado no servidor e a janela mostra o selo de sintético.
+export default function SessionTerminal({ sessionId, onClose, onInspect, preloaded = null }) {
+  const [fetched, setLog] = useState(null)
   const [erro, setErro] = useState('')
   const [tecnicos, setTecnicos] = useState(false)
   const [copiado, setCopiado] = useState(false)
 
   useEffect(() => {
-    if (!sessionId) return
+    if (!sessionId || preloaded) return
     const ctrl = new AbortController()
     setLog(null)
     setErro('')
@@ -88,7 +90,9 @@ export default function SessionTerminal({ sessionId, onClose, onInspect }) {
       })
       .catch(e => { if (e.name !== 'AbortError') setErro(e.message || 'Não foi possível ler o log.') })
     return () => ctrl.abort()
-  }, [sessionId])
+  }, [sessionId, preloaded])
+
+  const log = preloaded ?? fetched
 
   useEffect(() => {
     if (!sessionId) return
@@ -118,9 +122,10 @@ export default function SessionTerminal({ sessionId, onClose, onInspect }) {
 
         {s && (
           <div className="term-info">
+            {s.synthetic && <span className="lab-tag">Sintético</span>}
             <HoneypotBadge honeypot={s.honeypot} />
             <Badge type={s.attack_type} />
-            <button className="ip-link" onClick={() => onInspect?.(s.src_ip)}>{s.src_ip}</button>
+            {onInspect ? <button className="ip-link" onClick={() => onInspect(s.src_ip)}>{s.src_ip}</button> : <span className="font-mono text-cyan-300">{s.src_ip}</span>}
             {s.country && <span>{s.country}</span>}
             <span>{dataHora(s.timestamp)} (Brasília)</span>
             <span>{Number(s.session_duration_s || 0).toFixed(1)} s</span>
@@ -132,6 +137,12 @@ export default function SessionTerminal({ sessionId, onClose, onInspect }) {
               )}
               <button onClick={copia} disabled={!linhas.length}>{copiado ? <Check size={13} /> : <Copy size={13} />} {copiado ? 'copiado' : 'copiar'}</button>
             </span>
+          </div>
+        )}
+
+        {s?.synthetic && (
+          <div className="sim-aviso">
+            Enviado pela outra VM pelo Laboratório. As linhas são de demonstração e não vieram do honeypot.
           </div>
         )}
 
@@ -157,7 +168,7 @@ export default function SessionTerminal({ sessionId, onClose, onInspect }) {
             </div>
           )}
         </div>
-        {log && <div className="term-rodape">{log.total} {log.total === 1 ? 'evento' : 'eventos'} no log · horários em Brasília · Esc fecha</div>}
+        {log && <div className="term-rodape">{log.total} {log.total === 1 ? 'evento' : 'eventos'} {s?.synthetic ? 'simulados' : 'no log'} · horários em Brasília · Esc fecha</div>}
       </div>
     </div>
   )

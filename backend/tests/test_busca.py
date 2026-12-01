@@ -94,6 +94,18 @@ class TesteBusca(unittest.TestCase):
         r = self.busca(country=["China"], min_ip_sessions=5)
         self.assertEqual(r["total"], 5)
 
+    def test_quantidade_sai_certa_sem_o_join(self):
+        # Sem filtro nem ordenação por ip_sessions, a contagem é feita só para
+        # os IPs da página: tem de bater com o histórico inteiro, mesmo quando a
+        # página traz uma única sessão do IP ou outro filtro recorta o resultado.
+        uma = database.search_attacks({}, limit=1)["items"][0]
+        self.assertEqual(uma["ip_sessions"], {"203.0.113.1": 5}.get(uma["src_ip"], 1))
+        r = self.busca(country=["China"], min_confidence=0.85)
+        self.assertEqual(r["total"], 5)
+        self.assertTrue(all(s["ip_sessions"] == 5 for s in r["items"]))
+        por_ip = {s["src_ip"]: s["ip_sessions"] for s in self.busca()["items"]}
+        self.assertEqual(por_ip, {"203.0.113.1": 5, "203.0.113.2": 1, "198.51.100.9": 1})
+
     def test_intervalo_de_datas_em_utc(self):
         r = self.busca(since="2026-10-31T00:00:00Z", until="2026-11-02T00:00:00-03:00")
         self.assertEqual(r["total"], 1)

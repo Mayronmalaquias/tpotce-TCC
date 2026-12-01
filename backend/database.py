@@ -49,6 +49,17 @@ CREATE INDEX IF NOT EXISTS idx_attacks_src_ip     ON attacks(src_ip);
 CREATE INDEX IF NOT EXISTS idx_attacks_created_at ON attacks(created_at);
 """
 
+# Agrupamentos da Central de ataques (resumo por tipo e opções dos filtros):
+# com eles o SQLite lê só o índice, em vez de varrer a tabela inteira. Criados
+# depois de _MIGRATIONS, porque `honeypot` e `protocol` podem ainda não existir
+# num banco antigo quando _SCHEMA roda.
+_INDEXES = """
+CREATE INDEX IF NOT EXISTS idx_attacks_attack_type ON attacks(attack_type);
+CREATE INDEX IF NOT EXISTS idx_attacks_hp_type     ON attacks(honeypot, attack_type);
+CREATE INDEX IF NOT EXISTS idx_attacks_country     ON attacks(country);
+CREATE INDEX IF NOT EXISTS idx_attacks_protocol    ON attacks(protocol);
+"""
+
 # Colunas adicionadas após o schema original — aplicadas via ALTER TABLE em
 # bancos já existentes (SQLite não suporta "ADD COLUMN IF NOT EXISTS").
 _MIGRATIONS = {
@@ -95,6 +106,7 @@ def init():
         for col, ddl in _MIGRATIONS.items():
             if col not in existing:
                 conn.execute(f"ALTER TABLE attacks ADD COLUMN {col} {ddl}")
+        conn.executescript(_INDEXES)
 
 
 def insert_attack(attack: dict) -> bool:
@@ -237,6 +249,11 @@ def search_attacks(filters: dict, sort: str = "created_at", order: str = "desc",
     where, params = _where(filters)
     coluna = _SORT_SQL[sort]
     direcao = "ASC" if order == "asc" else "DESC"
+    # O JOIN com a contagem por IP agrupa a tabela inteira (~190 ms com 150 mil
+    # sessões). Só é preciso quando o filtro ou a ordenação usam `ip_sessions`;
+    # nos outros casos a página sai pelo índice e a contagem é feita só para os
+    # IPs dela, pelo índice de src_ip.
+    precisa_join = sort == "ip_sessions" or "min_ip_sessions" in filters or "max_ip_sessions" in filters
     with _db() as conn:
         resumo = conn.execute(
             f"SELECT COUNT(*), COUNT(DISTINCT a.src_ip) FROM {_from(filters)} {where}", params
@@ -245,16 +262,30 @@ def search_attacks(filters: dict, sort: str = "created_at", order: str = "desc",
             f"SELECT a.attack_type, COUNT(*) FROM {_from(filters)} {where} "
             f"GROUP BY a.attack_type ORDER BY COUNT(*) DESC", params
         ).fetchall()
-        rows = conn.execute(
-            f"SELECT a.*, c.ip_sessions FROM {_FROM_COM_CONTAGEM} {where} "
-            f"ORDER BY {coluna} {direcao}, a.id {direcao} LIMIT ? OFFSET ?",
-            (*params, limit, offset),
-        ).fetchall()
+        if precisa_join:
+            items = [dict(r) for r in conn.execute(
+                f"SELECT a.*, c.ip_sessions FROM {_FROM_COM_CONTAGEM} {where} "
+                f"ORDER BY {coluna} {direcao}, a.id {direcao} LIMIT ? OFFSET ?",
+                (*params, limit, offset),
+            ).fetchall()]
+        else:
+            items = [dict(r) for r in conn.execute(
+                f"SELECT a.* FROM {_FROM} {where} "
+                f"ORDER BY {coluna} {direcao}, a.id {direcao} LIMIT ? OFFSET ?",
+                (*params, limit, offset),
+            ).fetchall()]
+            ips = sorted({s["src_ip"] for s in items})
+            contagem = dict(conn.execute(
+                f"SELECT src_ip, COUNT(*) FROM attacks WHERE src_ip IN ({', '.join('?' * len(ips))}) "
+                f"GROUP BY src_ip", ips,
+            ).fetchall()) if ips else {}
+            for s in items:
+                s["ip_sessions"] = contagem.get(s["src_ip"], 0)
     return {
         "total":      resumo[0],
         "unique_ips": resumo[1],
         "por_tipo":   {r[0]: r[1] for r in por_tipo},
-        "items":      [dict(r) for r in rows],
+        "items":      items,
     }
 
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, SlidersHorizontal, X, ChevronLeft, ChevronRight, ArrowUp, ArrowDown, ShieldOff, ShieldCheck, RefreshCw, AlertCircle, SquareTerminal } from 'lucide-react'
 import { authFetch } from '../lib/api'
 import { Badge, HoneypotBadge, ConfBar, TYPE_LABELS } from './AttackFeed'
@@ -9,6 +9,11 @@ import { dataHora, deBrasilia, FUSO_ROTULO } from '../lib/tempo'
 // inteiro, e não só para as sessões já carregadas no painel.
 
 const PAGINA = 50
+
+// Intervalo mínimo entre buscas disparadas por alertas do WebSocket: o primeiro
+// alerta atualiza na hora; num flood, a tabela atualiza no máximo a cada 5 s,
+// em vez de uma consulta pesada por sessão (e sem estourar o limite de 60/min).
+const INTERVALO_AO_VIVO_MS = 5_000
 
 const PERIODOS = [
   ['all', 'Todo o histórico'], ['1', 'Última hora'], ['24', 'Últimas 24 h'],
@@ -84,14 +89,21 @@ function duracao(s) {
 
 const num = n => (Number(n) || 0).toLocaleString('pt-BR')
 
-export default function AttackExplorer({ onBlock, onInspect }) {
+// Último resultado e opções dos filtros, guardados fora do componente: trocar
+// de aba desmonta a Central, e sem isto a volta mostraria "Carregando..." até a
+// busca terminar. Com isto a tabela anterior aparece na hora e é atualizada
+// assim que a busca nova responde.
+const QUERY_INICIAL = montaQuery(VAZIO, 'created_at', 'desc', 0)
+const guardado = { query: null, dados: null, opcoes: null }
+
+export default function AttackExplorer({ onBlock, onInspect, novoAtaque = 0 }) {
   const [f, setF] = useState(VAZIO)
   const [sort, setSort] = useState('created_at')
   const [order, setOrder] = useState('desc')
   const [pagina, setPagina] = useState(0)
   const [maisFiltros, setMaisFiltros] = useState(false)
-  const [opcoes, setOpcoes] = useState(null)
-  const [dados, setDados] = useState(null)
+  const [opcoes, setOpcoes] = useState(guardado.opcoes)
+  const [dados, setDados] = useState(() => (guardado.query === QUERY_INICIAL ? guardado.dados : null))
   const [carregando, setCarregando] = useState(false)
   const [erro, setErro] = useState('')
   const [tick, setTick] = useState(0)
@@ -99,21 +111,27 @@ export default function AttackExplorer({ onBlock, onInspect }) {
   const [sessaoAberta, setSessaoAberta] = useState(null)
 
   const query = useMemo(() => montaQuery(f, sort, order, pagina), [f, sort, order, pagina])
+  const ultimaBusca = useRef(0)
+  const alertaVisto = useRef(novoAtaque)
 
   useEffect(() => {
-    authFetch('/api/attacks/filters').then(r => r.ok ? r.json() : null).then(setOpcoes).catch(() => {})
+    authFetch('/api/attacks/filters').then(r => r.ok ? r.json() : null)
+      .then(o => { if (o) { guardado.opcoes = o; setOpcoes(o) } }).catch(() => {})
   }, [])
 
   // Espera o usuário parar de digitar; uma busca nova cancela a anterior.
   useEffect(() => {
     const ctrl = new AbortController()
     const t = setTimeout(async () => {
+      ultimaBusca.current = Date.now()
       setCarregando(true)
       try {
         const res = await authFetch(`/api/attacks/search?${query}`, { signal: ctrl.signal })
         const body = await res.json()
         if (!res.ok) throw new Error(res.status === 422 ? 'Algum filtro tem um valor inválido.' : body.detail || res.statusText)
         setDados(body)
+        guardado.query = query
+        guardado.dados = body
         setErro('')
       } catch (e) {
         if (e.name !== 'AbortError') setErro(e.message || 'Não foi possível buscar as sessões.')
@@ -124,10 +142,22 @@ export default function AttackExplorer({ onBlock, onInspect }) {
     return () => { clearTimeout(t); ctrl.abort() }
   }, [query, tick])
 
+  // Reserva: se o WebSocket cair, a tabela ainda se atualiza a cada 30 s.
   useEffect(() => {
     const i = setInterval(() => setTick(n => n + 1), 30_000)
     return () => clearInterval(i)
   }, [])
+
+  // Alerta novo pelo WebSocket (contador vindo do App): busca de novo assim que
+  // passar INTERVALO_AO_VIVO_MS da última busca. Alertas que chegam no meio da
+  // espera reagendam para o mesmo instante, então viram uma busca só.
+  useEffect(() => {
+    if (novoAtaque === alertaVisto.current) return   // montagem: a busca inicial já cobre
+    alertaVisto.current = novoAtaque
+    const espera = Math.max(0, ultimaBusca.current + INTERVALO_AO_VIVO_MS - Date.now())
+    const t = setTimeout(() => setTick(n => n + 1), espera)
+    return () => clearTimeout(t)
+  }, [novoAtaque])
 
   const muda = (campo, valor) => { setF(prev => ({ ...prev, [campo]: valor })); setPagina(0) }
   const alternaTipo = tipo => muda('attack_type', f.attack_type.includes(tipo) ? f.attack_type.filter(t => t !== tipo) : [...f.attack_type, tipo])

@@ -1,6 +1,8 @@
 # Processo 07 — Frontend: Dashboard de Monitoramento
 
-Módulo `frontend/` — interface web do BeeIA. Exibe ataques em tempo real via WebSocket, gráficos de análise e mapa geográfico dos atacantes.
+Módulo `frontend/` — interface web do BeeIA. Exibe ataques em tempo real via WebSocket, gráficos de análise e mapa geográfico dos atacantes; busca com filtros no histórico inteiro, log de cada sessão, relatórios e chat com a IA, e a tela de rotulagem cega. Em produção: `https://honeypot.mirondev.com:64298/`.
+
+Navegação em cinco páginas: **Visão geral**, **Ataques** (Central de ataques), **Mapa de ameaças**, **Relatórios com IA** e **Rotulagem**. Todos os horários são exibidos em America/Sao_Paulo.
 
 **Stack:** React 18 · Vite · Tailwind CSS · Recharts · Leaflet
 
@@ -25,17 +27,27 @@ src/
 ├── index.css                 ← Tailwind + estilos globais
 │
 ├── components/
+│   ├── Login.jsx             ← login por usuário e senha
 │   ├── Overview.jsx          ← 4 cards de métricas
 │   ├── AttackFeed.jsx        ← tabela de ataques em tempo real
+│   ├── AttackExplorer.jsx    ← Central de ataques: filtros no histórico inteiro
+│   ├── SessionTerminal.jsx   ← log bruto da sessão em formato de terminal
+│   ├── IpDetail.jsx          ← o que um IP fez
 │   ├── Charts.jsx            ← gráfico de barras + donut
-│   ├── GeoMap.jsx             ← mapa geográfico (Leaflet)
-│   └── Report.jsx            ← relatório em linguagem natural (LLM)
+│   ├── GeoMap.jsx            ← mapa geográfico (Leaflet)
+│   ├── Report.jsx            ← relatório em linguagem natural (LLM)
+│   ├── Chat.jsx              ← chat "Pergunte à IA"
+│   └── Rotulagem.jsx         ← rotulagem cega
 │
-└── hooks/
-    └── useWebSocket.js       ← conexão WebSocket com reconexão automática
+├── hooks/
+│   └── useWebSocket.js       ← conexão WebSocket com reconexão automática
+│
+└── lib/
+    ├── api.js                ← sessão de acesso e autenticação
+    └── tempo.js              ← horários em America/Sao_Paulo
 ```
 
-> O artigo do TCC1 (Seção 4.5) descreve **cinco** componentes, incluindo um `HeatMap.jsx` de mapa de calor por janela temporal/categoria — esse ainda não existe. O código atual tem cinco componentes, mas o quinto é `Report.jsx` (consumindo o módulo LLM implementado em 2026-07-28), não o `HeatMap.jsx` do artigo. Ver [10-limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md).
+> O artigo v9 (Seção 4.4) descreve **cinco** componentes: Overview, AttackFeed, Charts, HeatMap e GeoMap. O `HeatMap.jsx` (mapa de calor por janela temporal e categoria) **não existe** no código. No sentido inverso, Central de ataques, terminal da sessão, detalhe de IP e chat existem no código mas não no artigo. Ver [10-limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md).
 
 ## Componentes implementados
 
@@ -70,6 +82,8 @@ Cores dos badges por tipo de ataque (compartilhadas entre os honeypots quando o 
 | `port_scan` | Dionaea | Teal |
 | `service_probe` | Dionaea | Amarelo |
 | `exploit_attempt` | Dionaea | Rosa |
+| `connection_flood` | Dionaea (modelo real) | Índigo |
+| `credential_bruteforce` | Dionaea (modelo real) | Esmeralda |
 
 ### `Charts.jsx` — gráficos
 
@@ -80,11 +94,35 @@ Dois gráficos com Recharts em tema escuro:
 
 ### `GeoMap.jsx` — mapa geográfico
 
-Mapa interativo com tile escuro (CartoDB Dark Matter) via OpenStreetMap. Cada IP atacante é um círculo colorido pelo tipo de ataque predominante; o raio cresce com o número de ataques do mesmo IP. Clique no marcador mostra IP, cidade, país, tipo e quantidade.
+Mapa interativo com a camada escura da Esri (a CARTO passou a exigir chave de API). Cada IP atacante é um círculo colorido pelo tipo de ataque predominante; o raio cresce com o número de ataques do mesmo IP. Clique no marcador mostra IP, cidade, país, tipo e quantidade.
 
 ### `Report.jsx` — relatório em linguagem natural (LLM)
 
 Botão "Gerar Relatório" com seletor de período (24h / 3 dias / 1 semana). Chama `GET /api/report?hours=N` (ver [06-backend-api-tempo-real.md](06-backend-api-tempo-real.md)) e renderiza o texto retornado com um parser leve de markdown (negrito, listas). Trata estado de carregamento e erro — por exemplo, quando `ANTHROPIC_API_KEY` não está configurada no backend (resposta 503), exibe a mensagem de erro em vez de travar.
+
+### `AttackExplorer.jsx` — Central de ataques
+
+Busca no servidor (`GET /api/attacks/search`), então vale para o histórico inteiro e não só para as sessões carregadas no feed. Filtros por honeypot, tipo, país, protocolo, período, confiança, contagens, duração e comportamentos; ordenação e agrupamento. Clicar numa sessão abre o terminal.
+
+### `SessionTerminal.jsx` — log da sessão
+
+Desenha o log bruto (`GET /api/attacks/{session_id}/log`) como terminal: logins com usuário e senha, comandos como prompt, downloads, conexões do Dionaea. O texto vem do atacante e é escapado pelo React.
+
+### `IpDetail.jsx` — detalhe de um IP
+
+Mostra o que o IP efetivamente fez, a partir de `GET /api/ip/{ip}`, em vez de só o rótulo do classificador.
+
+### `Chat.jsx` — Pergunte à IA
+
+Conversa sobre os ataques (`POST /api/chat`), com resposta em streaming e as consultas da IA ao banco visíveis na conversa.
+
+### `Rotulagem.jsx` — rotulagem cega
+
+Cada revisor (Mayron ou Caio) vê as sessões da amostra numa ordem própria, sem a previsão do modelo, e marca a classe principal, os comportamentos observados e uma observação.
+
+### `Login.jsx`
+
+Usuário e senha vão para `POST /api/login`, que devolve a chave da API; a chave fica em `sessionStorage` e a senha não é guardada.
 
 ## Processo de carregamento de dados
 

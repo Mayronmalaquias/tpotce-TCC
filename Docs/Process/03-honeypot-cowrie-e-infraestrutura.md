@@ -29,7 +29,7 @@ Honeypots são categorizados pelo nível de interatividade concedido ao atacante
 
 ## Infraestrutura Docker
 
-O `docker-compose.yml` segue a estrutura herdada do **T-Pot CE** (Telekom Security), da qual este repositório é um fork/derivado limpo (apenas o serviço Cowrie está ativo; outros honeypots do T-Pot podem ser adicionados no futuro).
+O `docker-compose.yml` segue a estrutura herdada do **T-Pot CE** (Telekom Security), da qual este repositório é um fork/derivado limpo (Cowrie e Dionaea estão ativos; outros honeypots do T-Pot podem ser adicionados no futuro).
 
 ### Serviços definidos
 
@@ -82,6 +82,8 @@ docker logs cowrie
 
 Guia completo em [`md-usotcc/rodar-cowrie.md`](../../md-usotcc/rodar-cowrie.md) — inclui simulação de intrusão via SSH externo e inspeção do `cowrie.json` gerado. Também há [`md-usotcc/rodar-putty.md`](../../md-usotcc/rodar-putty.md) para testes via PuTTY (Windows).
 
-## Pendência conhecida
+## Em produção
 
-O honeypot **Dionaea**, citado extensivamente no artigo como parte da arquitetura (captura de malware via SMB/HTTP/FTP/TFTP), **não está no `docker-compose.yml`**. Ver [10-limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md).
+O Cowrie está exposto à internet na AWS desde 22/08/2026, na porta 22 (o SSH administrativo foi movido para a 2222). De 06/09 a 12/11/2026 registrou 70.534 sessões de 5.887 IPs: sessões curtas (12,6 s em média, 0,1 comando por sessão), 1.126 logins aceitos, 37 usos de wget/curl, um download e nenhum reverse shell. Ver [09-resultados-e-experimentos.md](09-resultados-e-experimentos.md).
+
+O Dionaea, que antes era pendência, foi integrado em 29/07/2026 — ver [12-honeypot-dionaea.md](12-honeypot-dionaea.md).

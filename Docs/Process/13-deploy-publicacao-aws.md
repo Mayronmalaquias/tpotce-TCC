@@ -21,11 +21,13 @@ EC2 t3.micro (Amazon Linux 2023)
 │   ├── tpotinit   — inicialização/orquestração do ambiente T-Pot
 │   ├── cowrie     — honeypot SSH/Telnet (portas 22/23)
 │   ├── dionaea    — honeypot multi-protocolo (21,42,69,135,443,445,1433,1723,1883,3306,5060,27017)
-│   └── nginx      — proxy reverso com Basic Auth (porta 64298)
+│   └── nginx      — proxy reverso com TLS (porta 64298); o acesso é pelo login do painel
 └── backend BeeIA — processo systemd (uvicorn), FORA do Docker
 ```
 
 **Por que o backend roda fora do Docker:** reaproveita a mesma venv Python usada em desenvolvimento, sem precisar manter um `Dockerfile` extra e reconstruir imagem a cada mudança de código — no contexto de um TCC com prazo curto, iterar direto via `systemctl restart` + `journalctl` é mais rápido que rebuildar container. O container `nginx` alcança esse processo do host via `host.docker.internal`, resolvido com `extra_hosts: ["host.docker.internal:host-gateway"]` no `docker-compose.yml` (ver [06-backend-api-tempo-real.md](06-backend-api-tempo-real.md)).
+
+> **Atualização (setembro/2026):** a configuração final usa **SSH administrativo na porta 2222** (restrita ao IP do administrador no security group), deixando a 22 para o Cowrie — é o que o artigo v9 descreve. O Basic Auth do nginx foi substituído em 10/09/2026 por uma tela de login no painel (`POST /api/login`, hash PBKDF2). A instância tem 2 GiB de swap, contenção do tráfego de saída, monitor de integridade de 35.447 arquivos a cada hora e backup diário no S3 — ver [`md-usotcc/contencao-e-alertas.md`](../../md-usotcc/contencao-e-alertas.md) e [`md-usotcc/proteger-dashboard.md`](../../md-usotcc/proteger-dashboard.md). As seções abaixo registram a implantação inicial de 22/08/2026.
 
 ## Acesso administrativo: SSM em vez de SSH
 

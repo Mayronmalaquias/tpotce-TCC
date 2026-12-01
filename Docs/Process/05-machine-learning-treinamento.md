@@ -2,7 +2,7 @@
 
 Módulo `ml/cowrie/` — modelo de ML específico para o honeypot Cowrie. Classifica cada sessão em uma de 4 categorias com base nas 13 features comportamentais extraídas em [04-pipeline-de-dados.md](04-pipeline-de-dados.md).
 
-> Cada honeypot do projeto terá sua própria pasta dentro de `ml/` com modelo e features específicos para o tipo de tráfego que ele captura (ex.: `ml/dionaea/`, ainda não criada).
+> Cada honeypot do projeto tem sua própria pasta dentro de `ml/` com modelo e features específicos para o tipo de tráfego que ele captura. O do Dionaea (`ml/dionaea/`, com o modelo retreinado em tráfego real) está em [12-honeypot-dionaea.md](12-honeypot-dionaea.md).
 
 ## Algoritmos avaliados
 
@@ -83,7 +83,11 @@ cd ml/cowrie
 python train.py --dataset ../../data/dataset/real_features.csv
 ```
 
-O backend recarrega o modelo automaticamente na próxima inicialização. **Nenhum dado real foi coletado/rotulado ainda** — o modelo em produção é treinado 100% em dados sintéticos.
+O backend recarrega o modelo automaticamente na próxima inicialização.
+
+**Situação em 30/11/2026:** o Cowrie já coletou mais de 70 mil sessões reais, mas o modelo em produção ainda é o sintético. No tráfego real ele classifica 98,6% das sessões como `brute_force`, com confiança média de 0,64, e não tem classe para as sessões que só abrem e fecham a conexão (56% da amostra de avaliação). O retreino é a próxima etapa.
+
+**Robustez em laboratório:** com ambiguidade injetada no gerador, RF, SVM (normalizada com `StandardScaler`) e XGBoost empatam (F1-macro 0,927 ± 0,006 em 30 execuções). A SVM só parecia pior (≈0,85) por falta de normalização. Ver `ml/experiments/results/report.md`.
 
 ## Adicionar novo honeypot (padrão a seguir)
 
@@ -92,7 +96,7 @@ ml/
 ├── cowrie/      ← SSH/Telnet (atual)
 │   ├── train.py
 │   └── models/
-├── dionaea/     ← malware/exploits (futuro)
+├── dionaea/     ← malware/exploits (implementado)
 │   ├── train.py
 │   └── models/
 └── heralding/   ← credenciais multi-protocolo (futuro)

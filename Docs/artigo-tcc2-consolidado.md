@@ -1,5 +1,20 @@
 # BeeIA — Documento Consolidado para o TCC2
 
+> **Rascunho de 06/09/2026, substituído pela versão final `BeeIA_Artigo_TCC2_v9` (PDF).**
+> Este documento foi a base de trabalho do TCC2 e é mantido como registro do
+> raciocínio. Para números e texto oficiais, use o PDF v9. Diferenças principais:
+>
+> | Item | Este rascunho | Artigo v9 |
+> |---|---|---|
+> | Título | Análise de Ameaças em Sistemas Ciber-Físicos Usando Honeypots e IA | BeeIA - Desenvolvimento de Honeypots com Análise de Ameaças baseada em Inteligência Artificial |
+> | Dados da coleta real | Primeiras semanas | 82.166 sessões, 12.037 IPs, 151 países (06/09 a 12/11/2026) |
+> | Classes previstas em produção | Parcial | Tabela 3 completa (Cowrie 98,6% `brute_force`; Dionaea 96,0% `service_probe`) |
+> | Relatório da LLM | Exemplo ilustrativo | Relatório real do `claude-haiku-4-5` (Seção 5.3) |
+> | Rotulagem cega | Planejada | Feita; apuração ainda não incorporada (Seção 6.2) |
+> | Trabalhos futuros | Lista do TCC1 | Inclui MITRE ATT&CK, mais de um rótulo por sessão, camada física e IA na defesa de servidores reais |
+>
+> Resumo atualizado dos resultados em [Process/09-resultados-e-experimentos.md](Process/09-resultados-e-experimentos.md).
+
 **Análise de Ameaças em Sistemas Ciber-Físicos Usando Honeypots e Inteligência Artificial**
 
 Caio Silveira Guimarães Souza · Mayron Malaquias Oliveira

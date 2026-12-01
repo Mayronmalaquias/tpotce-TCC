@@ -17,9 +17,10 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 > O modelo `ml/cowrie/models/cowrie_rf.joblib` precisa existir antes de iniciar.
 > Execute `cd ml/cowrie && python train.py` se ainda não treinou.
 >
-> O modelo do Dionaea (`ml/dionaea/models/dionaea_rf.joblib`) é **opcional**: se
-> não existir, o backend loga um aviso e segue rodando só com o Cowrie — não
-> quebra o startup. Execute `cd ml/dionaea && python train.py` para habilitá-lo.
+> O modelo do Dionaea (`ml/dionaea/models/dionaea_real_rf.joblib`, treinado com
+> tráfego real) é **opcional**: se não existir, o backend loga um aviso e segue
+> rodando só com o Cowrie — não quebra o startup. Execute
+> `cd ml/dionaea && python train_real.py` para habilitá-lo.
 
 ---
 
@@ -56,7 +57,9 @@ Retorna: `{ attack_type, confidence, features }`
 
 ### `dionaea_classifier.py` — Classificador ML do Dionaea
 
-Mesmo padrão de `classifier.py`, carregando `ml/dionaea/models/dionaea_rf.joblib` e replicando a extração de features de `data_pipeline/extract_dionaea_features.py` (10 features: conexões, portas, protocolos, shellcode, download, payload, login).
+Mesmo padrão de `classifier.py`, carregando `ml/dionaea/models/dionaea_real_rf.joblib` (modelo treinado com tráfego real por `ml/dionaea/train_real.py`) e replicando a extração de `data_pipeline/extract_dionaea_real.py`: 7 features (conexões, portas, protocolos, duração, intervalo médio e mínimo entre conexões, tentativas de login). O log real do Dionaea não tem campo de sessão; o `LogWatcher` agrupa as conexões por IP de origem numa janela curta.
+
+O modelo sintético (`dionaea_rf.joblib`, 10 features) continua disponível, mas prevê uma única classe no tráfego real (Seção 5.5 do artigo).
 
 ### `database.py` — Banco de dados
 
@@ -76,7 +79,7 @@ Detecta o sistema operacional e executa o comando correto:
 | Linux | `iptables -I INPUT -s <IP> -j DROP` |
 | Windows | `netsh advfirewall firewall add rule ...` |
 
-O auto-bloqueio é disparado quando a confiança do modelo ≥ 95% (configurável via `AUTO_BLOCK_THRESHOLD` no `.env`).
+O auto-bloqueio é disparado quando a confiança do modelo ≥ 95% (configurável via `AUTO_BLOCK_THRESHOLD` no `.env`). **Durante a coleta real ele ficou desativado de propósito**, porque bloquear o atacante interromperia a captura.
 
 ### `geo.py` — Geolocalização
 
@@ -94,13 +97,31 @@ Usa a API da Anthropic (`ANTHROPIC_API_KEY` no `.env`, modelo configurável via 
 
 Um modelo Pydantic com tudo o que dá para filtrar (honeypot, tipos, país, protocolo, período, confiança, quantidade de sessões do IP, contagens, duração e comportamentos). É usado por `GET /api/attacks/search` (com `sort`, `order`, `limit`, `offset`), `GET /api/attacks/group` (com `by`) e pelas ferramentas do chat. `GET /api/attacks/filters` devolve os valores existentes no banco para os seletores da tela.
 
-### `auth.py` — Autenticação por API key
+### `sessao_log.py` — Log bruto da sessão
 
-Protege as rotas REST e o WebSocket com uma chave compartilhada (`BEEIA_API_KEY` no `.env`, header `X-API-Key` ou `?api_key=` no WS). Sem a variável configurada, a API roda sem autenticação (modo dev local — loga um aviso no startup). **Não é suficiente sozinha para expor o backend publicamente** — ver [`md-usotcc/proteger-dashboard.md`](../md-usotcc/proteger-dashboard.md).
+Atende `GET /api/attacks/{session_id}/log` (tela de terminal do painel). O log atual tem centenas de MB e cresce em ordem cronológica, então o módulo faz busca binária pelo horário da sessão e lê só a janela dela; sessões de antes da rotação vêm dos `.gz`. Cowrie é filtrado pelo campo `session`; Dionaea pelo IP no intervalo [início, início + duração]. Nos logs reais da VM, até 0,24 s no maior flood (32.865 conexões).
+
+### `rotulagem.py` — Rotulagem cega
+
+Serve a amostra de 200 sessões para os dois revisores (`/api/rotulagem/*`) sem mostrar a previsão do modelo. Cada revisor marca a classe principal (o comportamento mais grave), todos os comportamentos observados e uma observação. Os rótulos vão para `data/avaliacao/revisao_cega.csv`, nas colunas `rotulo_revisor1` e `rotulo_revisor2`.
+
+### `auth.py` — Login e API key
+
+Protege as rotas REST e o WebSocket com uma chave compartilhada (`BEEIA_API_KEY` no `.env`, header `X-API-Key` ou `?api_key=` no WS). Sem a variável configurada, a API roda sem autenticação (modo dev local — loga um aviso no startup).
+
+`POST /api/login` troca usuário e senha pela chave. A senha é verificada contra `BEEIA_LOGIN_PASSWORD_HASH` (PBKDF2, 600.000 iterações); o usuário fica em `BEEIA_LOGIN_USER`. Limite de 5 tentativas a cada 5 min por IP. **Não é suficiente sozinha para expor o backend publicamente** — ver [`md-usotcc/proteger-dashboard.md`](../md-usotcc/proteger-dashboard.md).
 
 ### `ratelimit.py` — Rate limiting
 
-`RateLimiter` em memória, por IP. Aplicado globalmente (60 req/min) via `api_router` em `main.py`, com limite adicional mais estrito em `/api/report` (5 a cada 10 min — evita gasto descontrolado de créditos da API da Anthropic).
+`RateLimiter` em memória, por IP. Aplicado globalmente (60 req/min) via `api_router` em `main.py`, com limites adicionais mais estritos em `/api/report` (5 a cada 10 min), `/api/chat` (30 a cada 10 min), ambos para evitar gasto descontrolado de créditos da API da Anthropic, e `/api/login` (5 a cada 5 min).
+
+### `tests/` — Testes
+
+```bash
+cd backend && python -m pytest tests
+```
+
+Cobrem busca e filtros, log da sessão, login, rotulagem, detalhe de IP, log watcher, sessão sintetizada do Dionaea e rate limit atrás de proxy.
 
 ---
 
@@ -108,13 +129,24 @@ Protege as rotas REST e o WebSocket com uma chave compartilhada (`BEEIA_API_KEY`
 
 | Método | Rota | Descrição |
 |---|---|---|
+| `POST` | `/api/login` | Usuário e senha → API key (única rota sem chave) |
 | `GET` | `/api/stats` | Totais, IPs únicos, tipo predominante, bloqueados, contagem por honeypot |
 | `GET` | `/api/attacks` | Lista paginada de ataques (`?limit&offset&attack_type&honeypot`) |
+| `GET` | `/api/attacks/search` | Busca com filtros no histórico inteiro (`sort`, `order`, `limit`, `offset`) |
+| `GET` | `/api/attacks/group` | Agrupa os resultados da busca (`by`) |
+| `GET` | `/api/attacks/filters` | Valores existentes no banco para os seletores |
+| `GET` | `/api/attacks/{session_id}/log` | Log bruto da sessão |
 | `GET` | `/api/attacks/chart` | Série temporal por hora (`?hours=24`) |
 | `GET` | `/api/attacks/top-ips` | IPs mais ativos (`?limit=10`) |
+| `GET` | `/api/ip/{ip}` | Detalhe de um IP |
 | `GET` | `/api/geo` | Pontos geográficos para o mapa |
 | `GET` | `/api/blocked` | Lista de IPs bloqueados |
 | `GET` | `/api/report` | Relatório em linguagem natural via LLM (`?hours=24`) |
+| `POST` | `/api/chat` | Chat "Pergunte à IA" (streaming NDJSON) |
+| `GET` | `/api/rotulagem/sessoes` | Amostra de avaliação, sem a previsão do modelo |
+| `GET` | `/api/rotulagem/progresso` | Progresso dos dois revisores |
+| `GET` | `/api/rotulagem/{revisor}` | Rótulos já marcados por um revisor |
+| `PUT` | `/api/rotulagem/{revisor}/{session_id}` | Grava o rótulo de uma sessão |
 | `POST` | `/api/block/{ip}` | Bloqueia um IP manualmente |
 | `DELETE` | `/api/block/{ip}` | Desbloqueia um IP |
 | `WS` | `/ws` | WebSocket — eventos em tempo real |
@@ -145,6 +177,8 @@ O cliente recebe `stats` imediatamente ao conectar, e `new_attack` a cada nova s
 | `CHAT_MODEL` | `claude-opus-5-5` | Modelo do chat "Pergunte à IA" (`/api/chat`) |
 | `CHAT_EFFORT` | `low` | Esforço de raciocínio do chat (`low` responde mais rápido) |
 | `BEEIA_API_KEY` | — (sem auth) | Chave exigida em todas as rotas REST + WS. **Defina antes de expor fora de localhost.** |
+| `BEEIA_LOGIN_USER` | — | Usuário do login do painel |
+| `BEEIA_LOGIN_PASSWORD_HASH` | — | Hash PBKDF2 da senha (gerado por `hash_password` em `auth.py`) |
 | `CORS_ORIGINS` | `http://localhost:5173` | Origens autorizadas via CORS, separadas por vírgula |
 
 > **Antes de deixar este backend acessível fora da sua máquina**, leia [`md-usotcc/proteger-dashboard.md`](../md-usotcc/proteger-dashboard.md) — sem `BEEIA_API_KEY` e sem colocar atrás de um proxy autenticado, qualquer pessoa pode bloquear/desbloquear IPs no seu firewall e gastar sua cota da API da Anthropic.

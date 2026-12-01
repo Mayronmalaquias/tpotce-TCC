@@ -2,6 +2,13 @@
 
 Guia prático, passo a passo, para colocar o BeeIA numa instância real acessível pela internet, usando só o que está coberto pelo tier gratuito da AWS. Para entender o *porquê* de cada decisão (por que SSM em vez de SSH, por que o backend roda fora do Docker, etc.), veja [`Docs/Process/13-deploy-publicacao-aws.md`](../Docs/Process/13-deploy-publicacao-aws.md).
 
+> **Atualização (30/11/2026).** Este guia descreve a implantação de 22/08/2026. A configuração em produção mudou em alguns pontos:
+>
+> - **Acesso administrativo:** SSH na porta **2222**, restrito ao IP do administrador no security group (o SSM continua possível). A porta 22 fica para o Cowrie.
+> - **Acesso ao painel:** tela de login (`POST /api/login`, hash PBKDF2) no lugar do Basic Auth do nginx. `VITE_API_KEY` não é mais usada; configure `BEEIA_LOGIN_USER` e `BEEIA_LOGIN_PASSWORD_HASH` — ver [proteger-dashboard.md](proteger-dashboard.md).
+> - **Modelo do Dionaea:** o backend carrega `ml/dionaea/models/dionaea_real_rf.joblib` (treinado com tráfego real por `train_real.py`).
+> - **Operação:** contenção de saída, monitor de integridade, alertas por email e backup diário no S3 em [contencao-e-alertas.md](contencao-e-alertas.md).
+
 > Antes de seguir este guia, já é preciso ter: modelos treinados (`ml/cowrie/models/`, `ml/dionaea/models/`) e o frontend buildado (`frontend/dist/`) — localmente ou prontos para copiar.
 
 ---

@@ -1,5 +1,13 @@
 # Próxima etapa: validar a coleta real e os resultados
 
+> **Situação em 30/11/2026:** itens 1 e 2 feitos em 10/09/2026
+> ([coleta-e-avaliacao.md](coleta-e-avaliacao.md),
+> [contencao-e-alertas.md](contencao-e-alertas.md)). Item 3: amostra sorteada e
+> rotulada às cegas pelos dois revisores; falta a apuração das métricas. Item 4:
+> relatório ao orientador em [entrega-professor-pablo.md](entrega-professor-pablo.md)
+> e [atualizacao-orientador-2026-10-02.md](atualizacao-orientador-2026-10-02.md).
+> O retreino foi feito para o Dionaea; o do Cowrie segue pendente.
+
 Plano de trabalho após a primeira semana de exposição. As datas efetivas devem
 ser extraídas dos logs da VM; o cronograma antigo do TCC1 não define esta etapa.
 

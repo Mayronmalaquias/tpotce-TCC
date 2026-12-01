@@ -1,6 +1,6 @@
-# Processo 08 — Referencial Teórico (Artigo TCC1, Seção 2)
+# Processo 08 — Referencial Teórico (Artigo, Seção 2)
 
-Fonte: `Docs/TCC_SENDLER/Artigo_TCC1_ENGC_ENGT_CCO.pdf`. Este documento resume os conceitos teóricos que embasam as decisões técnicas do BeeIA.
+Fonte: `Docs/TCC_SENDLER/Artigo_TCC1_ENGC_ENGT_CCO.pdf` (TCC1), revisado pelo artigo final do TCC2 (`BeeIA_Artigo_TCC2_v9`, PDF), que acrescenta Arp et al. (2022), Sommer e Paxson (2010), Boffa et al. (2024, LogPrécis), Ozkok et al. (2024), Leite et al. (2022), Barros e Gondim (2025), Alahmadi et al. (2022) e Lee (2008). Este documento resume os conceitos teóricos que embasam as decisões técnicas do BeeIA.
 
 ## 2.1 Honeypots e Sistemas de Captura de Ameaças
 
@@ -49,9 +49,13 @@ O BeeIA utiliza **13 features** derivadas dessas categorias (lista completa em [
 
 ## 2.4 Modelos de Linguagem de Grande Escala (LLM)
 
-Large Language Models são redes neurais de transformadores treinadas em corpora massivos de texto. No BeeIA, a LLM (planejada) receberia as estatísticas classificadas e geraria relatórios com **perfil do atacante, técnicas utilizadas e recomendações de mitigação**, tornando os dados acessíveis a gestores sem formação técnica.
+Large Language Models são redes neurais baseadas na arquitetura Transformer (Vaswani et al., 2017), treinadas em grandes volumes de texto. Trabalhos recentes mostram que esses modelos conseguem interpretar e explicar logs de honeypots (Boffa et al., 2024; Ozkok et al., 2024). No BeeIA, a LLM é o **Claude Haiku 4.5** (`claude-haiku-4-5`), acessado pela API da Anthropic: recebe as estatísticas classificadas e gera relatórios com **perfil do atacante, técnicas utilizadas e recomendações de mitigação**, tornando os dados acessíveis a gestores sem formação técnica.
 
-> **Status de implementação:** este módulo é teórico/planejado no artigo — não existe integração de LLM no código atual. Ver [10-limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md).
+> **Status de implementação:** implementado em `backend/llm.py` (28/07/2026) e ativado em produção em outubro/2026. Desde novembro/2026, o painel também tem um chat "Pergunte à IA" (`backend/chat.py`), que não está descrito no artigo.
+
+## Simulação × realidade
+
+Sommer e Paxson (2010) alertam que modelos de detecção que vão bem em laboratório falham em redes reais; Arp et al. (2022) descrevem o viés de amostragem e a importância de rótulos independentes. Os dois embasam a Seção 5.5 do artigo (colapso do modelo sintético do Dionaea) e a rotulagem cega por dois revisores.
 
 ## Referências citadas no artigo
 

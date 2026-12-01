@@ -48,7 +48,7 @@ Carrega `cowrie_rf.joblib` e expõe `predict(events)`. **Reimplementa** a extra�
 
 ### `dionaea_classifier.py` — classificação (Dionaea)
 
-Mesmo padrão de `classifier.py`, carregando `dionaea_rf.joblib` e reimplementando a extração de `data_pipeline/extract_dionaea_features.py` (10 features: conexões, portas, protocolos, shellcode, download, payload, login). Detalhes em [12-honeypot-dionaea.md](12-honeypot-dionaea.md).
+Mesmo padrão de `classifier.py`, carregando `dionaea_real_rf.joblib` (treinado com tráfego real por `ml/dionaea/train_real.py`) e reimplementando a extração de `data_pipeline/extract_dionaea_real.py` (7 features: conexões, portas, protocolos, duração, intervalo médio e mínimo entre conexões, tentativas de login). Detalhes em [12-honeypot-dionaea.md](12-honeypot-dionaea.md).
 
 ### `database.py` — persistência
 
@@ -75,7 +75,7 @@ Detecta o SO e executa o comando correspondente:
 | Linux | `iptables -I INPUT -s <IP> -j DROP` |
 | Windows | `netsh advfirewall firewall add rule ...` |
 
-O auto-bloqueio dispara quando a confiança do modelo ≥ **95%** (`AUTO_BLOCK_THRESHOLD`, configurável via `.env`).
+O auto-bloqueio dispara quando a confiança do modelo ≥ **95%** (`AUTO_BLOCK_THRESHOLD`, configurável via `.env`). **Na coleta real ele ficou desativado de propósito**: bloquear o atacante interromperia a captura. De 06/09 a 12/11/2026, só 25 sessões do Cowrie chegaram a 0,95 de confiança.
 
 ### `geo.py` — geolocalização
 
@@ -85,7 +85,23 @@ Consulta `ip-api.com` (gratuito, sem chave, limite de **45 req/min**). Mantém c
 
 ### `llm.py` — módulo de relatórios em linguagem natural
 
-Implementado usando a API da Anthropic (`ANTHROPIC_API_KEY` no `.env`, modelo configurável via `LLM_MODEL`, padrão `claude-haiku-4-5`). A rota `GET /api/report?hours=24` chama `database.get_report_data(hours)` — que agrega distribuição de tipos, top 5 IPs, países de origem e médias das features comportamentais (tentativas de login, comandos, duração, taxas de reverse shell/wget-curl/recon/download) — e passa esses dados para `llm.generate_report()`, que monta o prompt e retorna um relatório estruturado em três seções: sumário executivo, análise técnica e recomendações de mitigação priorizadas (conforme artigo, Seção 4.5). Sem `ANTHROPIC_API_KEY` configurada, a rota retorna `503`.
+Implementado usando a API da Anthropic (`ANTHROPIC_API_KEY` no `.env`, modelo configurável via `LLM_MODEL`, padrão `claude-haiku-4-5`). A rota `GET /api/report?hours=24` chama `database.get_report_data(hours)` — que agrega distribuição de tipos, top 5 IPs, países de origem e médias das features comportamentais (tentativas de login, comandos, duração, taxas de reverse shell/wget-curl/recon/download) — e passa esses dados para `llm.generate_report()`, que monta o prompt e retorna um relatório estruturado em três seções: sumário executivo, análise técnica e recomendações de mitigação priorizadas (conforme artigo, Seção 4.5). Sem `ANTHROPIC_API_KEY` configurada, a rota retorna `503`. O prompt separa explicitamente o que é do período pedido e o que é histórico.
+
+### `chat.py` — chat "Pergunte à IA" (novembro/2026)
+
+`POST /api/chat` recebe a conversa (até 40 mensagens) e responde em streaming NDJSON (`text`, `reset`, `tool`, `error`, `done`). O modelo (`CHAT_MODEL`, padrão `claude-opus-5-5`, esforço `CHAT_EFFORT`, padrão `low`) consulta o banco por quatro ferramentas somente-leitura — `buscar_sessoes`, `contar_por`, `detalhe_ip`, `resumo_geral` — cujos parâmetros passam pela mesma validação da busca do painel (`filtros.py`) antes de virar SQL. Horários devolvidos em -03:00. Limite de 30 perguntas a cada 10 min por IP.
+
+### `filtros.py` — filtros da busca
+
+Modelo Pydantic com tudo o que dá para filtrar (honeypot, tipos, país, protocolo, período, confiança, quantidade de sessões do IP, contagens, duração, comportamentos). Usado por `/api/attacks/search`, `/api/attacks/group` e pelas ferramentas do chat.
+
+### `sessao_log.py` — log bruto da sessão
+
+Atende `GET /api/attacks/{session_id}/log`. Como o log atual tem centenas de MB e cresce em ordem cronológica, faz busca binária pelo horário da sessão e lê só a janela dela; sessões de antes da rotação vêm dos `.gz`. Cowrie pelo campo `session`; Dionaea pelo IP em [início, início + duração].
+
+### `rotulagem.py` — rotulagem cega
+
+Serve a amostra de 200 sessões aos dois revisores sem a previsão do modelo e grava classe principal, comportamentos observados e observação em `data/avaliacao/revisao_cega.csv`.
 
 ## Processo completo de uma sessão
 
@@ -103,13 +119,21 @@ Implementado usando a API da Anthropic (`ANTHROPIC_API_KEY` no `.env`, modelo co
 
 | Método | Rota | Descrição |
 |---|---|---|
+| `POST` | `/api/login` | Usuário e senha → API key |
 | `GET` | `/api/stats` | Totais, IPs únicos, tipo predominante, bloqueados, contagem por honeypot |
 | `GET` | `/api/attacks` | Lista paginada de ataques (`?limit&offset&attack_type&honeypot`) |
+| `GET` | `/api/attacks/search` | Busca com filtros no histórico inteiro |
+| `GET` | `/api/attacks/group` | Agrupamento dos resultados da busca |
+| `GET` | `/api/attacks/filters` | Valores existentes para os seletores |
+| `GET` | `/api/attacks/{session_id}/log` | Log bruto da sessão |
 | `GET` | `/api/attacks/chart` | Série temporal por hora (`?hours=24`) |
 | `GET` | `/api/attacks/top-ips` | IPs mais ativos (`?limit=10`) |
+| `GET` | `/api/ip/{ip}` | Detalhe de um IP |
 | `GET` | `/api/geo` | Pontos geográficos para o mapa |
 | `GET` | `/api/blocked` | Lista de IPs bloqueados |
 | `GET` | `/api/report` | Relatório em linguagem natural via LLM (`?hours=24`) |
+| `POST` | `/api/chat` | Chat "Pergunte à IA" (streaming NDJSON) |
+| `GET`/`PUT` | `/api/rotulagem/...` | Amostra, progresso e rótulos da rotulagem cega |
 | `POST` | `/api/block/{ip}` | Bloqueia um IP manualmente |
 | `DELETE` | `/api/block/{ip}` | Desbloqueia um IP |
 | `WS` | `/ws` | WebSocket — eventos em tempo real |
@@ -133,7 +157,10 @@ O cliente recebe `stats` imediatamente ao conectar, e `new_attack` a cada nova s
 | `DIONAEA_LOG_PATH` | `data/dionaea/log/dionaea.json` | Caminho do log do Dionaea |
 | `ANTHROPIC_API_KEY` | — | Chave da API Anthropic para o módulo LLM |
 | `LLM_MODEL` | `claude-haiku-4-5` | Modelo usado para gerar os relatórios |
+| `CHAT_MODEL` | `claude-opus-5-5` | Modelo do chat "Pergunte à IA" |
+| `CHAT_EFFORT` | `low` | Esforço de raciocínio do chat |
 | `BEEIA_API_KEY` | — (sem auth) | Chave exigida em `X-API-Key` (REST) / `?api_key=` (WS) |
+| `BEEIA_LOGIN_USER` / `BEEIA_LOGIN_PASSWORD_HASH` | — | Login do painel (hash PBKDF2) |
 | `CORS_ORIGINS` | `http://localhost:5173` | Origens autorizadas via CORS, separadas por vírgula |
 
 ## Segurança da API (`auth.py`, `ratelimit.py`)
@@ -141,9 +168,13 @@ O cliente recebe `stats` imediatamente ao conectar, e `new_attack` a cada nova s
 Implementado em 2026-07-29, depois de identificar que a API não tinha nenhuma proteção — qualquer pessoa alcançando o backend podia bloquear/desbloquear IPs arbitrários ou esgotar a cota da API da Anthropic via `/api/report`.
 
 - **`auth.py`** — dependency `require_api_key` (rotas REST, via `api_router = APIRouter(dependencies=[...])` em `main.py`) e `ws_key_is_valid()` (checagem manual dentro de `ws_endpoint`, já que dependencies de rota HTTP não se aplicam automaticamente a rotas WebSocket). Sem `BEEIA_API_KEY` configurada, tudo funciona sem autenticação — modo dev local.
-- **`ratelimit.py`** — `RateLimiter` em memória, por IP. Um limite global (60 req/min, aplicado a todo `api_router`) e um mais estrito só em `/api/report` (5 a cada 10 min).
+- **`ratelimit.py`** — `RateLimiter` em memória, por IP. Um limite global (60 req/min, aplicado a todo `api_router`) e limites mais estritos em `/api/report` (5 a cada 10 min), `/api/chat` (30 a cada 10 min) e `/api/login` (5 a cada 5 min).
 - Com `BEEIA_API_KEY` definida, `/docs`, `/redoc` e `/openapi.json` ficam desabilitados (reduz superfície de reconhecimento).
-- **Isso não é suficiente para expor o backend na internet sozinho** — a chave fica embutida no bundle do frontend (visível a quem abrir a página). A camada que realmente restringe *quem chega* à página é o proxy reverso com Basic Auth — ver [`md-usotcc/proteger-dashboard.md`](../../md-usotcc/proteger-dashboard.md) e `docker/nginx/dist/conf/beeia.conf`.
+- **Login (desde 10/09/2026)** — a chave não fica mais embutida no bundle. `POST /api/login` confere usuário e senha (hash PBKDF2-SHA256, 600 mil iterações) e só então devolve a chave, que o navegador guarda em `sessionStorage`. Isso substituiu o Basic Auth do nginx. Ver [`md-usotcc/proteger-dashboard.md`](../../md-usotcc/proteger-dashboard.md).
+
+## Testes
+
+`cd backend && python -m pytest tests` — busca e filtros, log da sessão, login, rotulagem, detalhe de IP, log watcher, sessão sintetizada do Dionaea, rate limit atrás de proxy.
 
 ## Próximo processo
 

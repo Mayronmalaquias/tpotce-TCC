@@ -1,54 +1,58 @@
 # Processo 10 — Limitações e Trabalhos Futuros
 
-Este documento cruza as **limitações reconhecidas pelo artigo** (Seção 6.2) com as **lacunas reais entre o artigo e o código** identificadas por inspeção direta do repositório, e lista o roadmap declarado.
+> Atualizado em 30/11/2026, com base no artigo final do TCC2 (`BeeIA_Artigo_TCC2_v9`, PDF) e no código do repositório.
+
+Este documento cruza as **limitações reconhecidas pelo artigo** (Seção 6.2) com as **lacunas reais entre o artigo e o código**, e lista os trabalhos futuros (Seção 6.3).
 
 ## Limitações reconhecidas no artigo (Seção 6.2)
 
-- **Treinamento exclusivo em dados sintéticos** na fase inicial — mitigado (segundo o artigo) pelo Red Teaming.
-- **Ataques APT** podem mimetizar comportamento legítimo por longos períodos, escapando da classificação comportamental por sessão.
-- **Dependência do ip-api.com** impõe limite de 45 req/min, podendo gerar lacunas geográficas em cenários de alta volumetria.
+- **Treinamento inicial só com dados sintéticos.** A Seção 5.5 mostrou o custo disso: o modelo sintético do Dionaea colapsou no tráfego real. O Dionaea já foi retreinado; o **Cowrie ainda usa o modelo sintético**.
+- **Rotulagem cega concluída, mas a apuração das métricas sobre dados reais ainda não foi incorporada ao artigo.**
+- **`exploit_attempt` com F1 de só 0,333**, porque exige features das chamadas de procedimento remoto do Windows (DCERPC).
+- **Dependência do ip-api.com**: limite de 45 req/min, podendo gerar lacunas geográficas em alta volumetria.
+- **Bloqueio automático desativado de propósito** durante a coleta, porque bloquear os atacantes interromperia a captura.
 
-## Lacunas entre o artigo e o código (verificado 2026-07-29)
+## Lacunas entre o artigo e o código
 
-O artigo (TCC1) descreve uma arquitetura mais ambiciosa do que o código atual entrega. **Isso é esperado em um TCC1** (fase de fundamentação teórica/proposta) mas é importante ter clareza do que já está pronto para a defesa e o que ainda precisa ser codificado antes do TCC2/versão final.
+| Item | No artigo v9? | No código? | Observação |
+|---|---|---|---|
+| Honeypots Cowrie e Dionaea | ✅ | ✅ | |
+| Comparação RF/SVM/XGBoost | ✅ | ✅ | `ml/*/train.py`, `ml/experiments/` |
+| Modelo do Dionaea com tráfego real (7 features) | ✅ | ✅ | `ml/dionaea/train_real.py` |
+| Módulo LLM de relatórios | ✅ | ✅ | `backend/llm.py` |
+| Tela de rotulagem cega | ✅ | ✅ | `Rotulagem.jsx`, `backend/rotulagem.py` |
+| Classificação em tempo real + auto-bloqueio | ✅ | ✅ | Auto-bloqueio desativado na coleta |
+| Componente `HeatMap.jsx` (mapa de calor por janela temporal e categoria) | ✅ (Seção 4.4) | ❌ | Não existe o componente nem a rota `/api/attacks/heatmap`; o que existe é o mapa geográfico com círculos por IP |
+| Testes com Hydra/Metasploit (latência < 2 s) | ✅ (Seção 5.2) | ❌ | Nenhum script ou evidência versionada |
+| Chat "Pergunte à IA" | ❌ | ✅ | Adicionado em novembro/2026, depois do texto final |
+| Central de ataques com filtros no histórico inteiro | ❌ | ✅ | Idem |
+| Log bruto da sessão em formato de terminal | ❌ | ✅ | Idem |
+| LSTM sobre a sequência de eventos | Só no banner | Verificar | O banner cita +1,3 p.p.; o artigo v9 não menciona |
 
-| Item descrito no artigo | Está no código? | Onde deveria estar |
-|---|---|---|
-| Honeypot Dionaea (captura de malware) | ✅ Sim (desde 2026-07-29) | `docker-compose.yml` + `ml/dionaea/` + `backend/dionaea_classifier.py` |
-| Módulo LLM de relatórios em linguagem natural | ✅ Sim (desde 2026-07-28) | `backend/llm.py` + rota `GET /api/report` |
-| Componente `HeatMap.jsx` (mapa de calor) | ❌ Não | `frontend/src/components/` |
-| Rota `/api/attacks/heatmap` | ❌ Não | `backend/main.py` |
-| Comparação RF/SVM/XGBoost | ✅ Sim (Cowrie e Dionaea) | `ml/cowrie/train.py` e `ml/dionaea/train.py --model {rf,svm,xgboost}` |
-| Pipeline sintético de dados | ✅ Sim (Cowrie e Dionaea) | `data_pipeline/` |
-| Classificação em tempo real + auto-bloqueio | ✅ Sim (dois honeypots) | `backend/` |
-| Dashboard com feed, gráficos, mapa e relatório | ✅ Sim (5 componentes) | `frontend/` |
-| Harness de teste com Hydra/Metasploit | ❌ Não | Nenhum script versionado |
-| Validação com Red Teaming | ❌ Não | Nenhum artefato versionado |
-| Exportação STIX/TAXII / integração MISP | ❌ Não | Trabalho futuro declarado |
+> Na apresentação, se o painel for mostrado ao vivo, a banca vai ver o chat, a Central de ataques e o terminal, que o artigo não descreve. Vale apresentá-los como evolução posterior ao texto final.
 
-> O 5º componente do frontend (`Report.jsx`) não é o `HeatMap.jsx` que o artigo descreve — são funcionalidades diferentes que coincidem em número. O mapa de calor continua pendente.
+## Pendências de curto prazo
 
-## Pendências diretas (curto prazo, antes do TCC2)
+1. **Apurar a rotulagem cega** (`data_pipeline/avaliar_amostra.py`) e incorporar as métricas reais ao texto.
+2. **Retreinar o Cowrie com tráfego real**, incluindo uma classe para as sessões que só abrem e fecham a conexão (56% da amostra).
+3. **Features de DCERPC** para melhorar `exploit_attempt`.
+4. **`HeatMap.jsx`**: implementar ou retirar do texto.
+5. **Harness reproduzível** para os testes de latência com Hydra/Metasploit.
 
-1. ~~Integrar Dionaea~~ — **concluído em 2026-07-29**: serviço no `docker-compose.yml`, pipeline sintético (`data_pipeline/generate_dionaea_logs.py` + `extract_dionaea_features.py`), modelo próprio em `ml/dionaea/` (10 features), integração completa no backend (`dionaea_classifier.py`, watcher genérico, coluna `honeypot` no banco) e no frontend (badges de novos tipos + coluna Honeypot). Detalhes em [12-honeypot-dionaea.md](12-honeypot-dionaea.md).
-2. ~~Implementar o módulo LLM no backend~~ — **concluído em 2026-07-28**: `backend/llm.py` + rota `GET /api/report?hours=24`, usando a API da Anthropic (modelo `claude-haiku-4-5` por padrão, configurável via `LLM_MODEL`). Dados agregados via `database.get_report_data()`.
-3. ~~Frontend não consumia `/api/report`~~ — **concluído em 2026-07-28**: `frontend/src/components/Report.jsx` consome a rota com seletor de período e tratamento de erro/loading.
-4. **Componente `HeatMap.jsx`** + rota `/api/attacks/heatmap` (intensidade por janela temporal × categoria).
-5. **Formalizar validação experimental**: scripts/harness reproduzível para os testes citados (Hydra, Metasploit, medição de latência sessão→dashboard) — hoje só descritos em texto, sem artefato versionado.
-6. **Coleta e rotulagem de dados reais**: o fluxo de retreinamento já existe tecnicamente para os dois honeypots (`extract_features.py`/`extract_dionaea_features.py` apontando para os respectivos logs em `data/`), mas depende de rotulagem manual ou pseudo-labels — nenhum dado real foi coletado/rotulado ainda.
-7. **Validar a infraestrutura Docker do Dionaea contra um deploy real** — a configuração de portas/volumes em `docker-compose.yml` é best-effort (baseada no padrão conhecido do T-Pot CE), já que o repositório não tinha nenhum resquício de config do Dionaea. Ajustar se divergir da imagem `${TPOT_REPO}/dionaea` real. Idem para o schema do `dionaea.json` assumido em `backend/dionaea_classifier.py` (ver [12-honeypot-dionaea.md](12-honeypot-dionaea.md)).
+## Trabalhos futuros (Seção 6.3 do artigo v9)
 
-## Trabalhos futuros de mais longo prazo (Seção 6.3 do artigo)
+- (a) Novos honeypots, como o **Elasticpot** (mesmo padrão do Dionaea: pasta `ml/elasticpot/`, watcher próprio, extensão da tabela `attacks`).
+- (b) **Active learning** com dados reais.
+- (c) Exportação de IoCs em **STIX/TAXII** para o **MISP**.
+- (d) Mapeamento das classes para técnicas do **MITRE ATT&CK**.
+- (e) **Mais de um rótulo por sessão** — a tela de rotulagem já registra todos os comportamentos observados.
+- (f) **Camada física**: servidor dedicado e alerta sonoro e luminoso dos ataques.
+- (g) **IA atuando na defesa de servidores reais**: bloqueio de IPs maliciosos, novas regras de firewall e endurecimento dos serviços mais visados, a partir dos ataques capturados.
 
-- **Elasticpot** — outro honeypot a integrar (mesmo padrão usado para o Dionaea: pasta `ml/elasticpot/`, watcher próprio, extensão da tabela `attacks`).
-- **Active learning** incremental com dados reais.
-- **TimescaleDB** para séries temporais de alta volumetria (hoje é SQLite puro).
-- **Exportação de IoCs em STIX/TAXII** para integração com o MISP.
+## Histórico
 
-## Recomendação de uso deste documento
-
-Ao planejar a próxima etapa de desenvolvimento, verificar primeiro esta lista antes de assumir que algo do artigo já está pronto — evita retrabalho e mantém a coerência entre o que é apresentado na defesa e o que de fato roda no sistema.
+No TCC1, as lacunas eram Dionaea, LLM, HeatMap e Red Teaming. Dionaea e LLM foram implementados em 28–29/07/2026; a configuração best-effort do Dionaea foi validada no deploy real (22/08/2026) e o agrupamento de sessões corrigido em 06/09/2026. O Red Teaming saiu do artigo. TimescaleDB, citado como trabalho futuro no TCC1, não está no artigo v9.
 
 ## Próximo processo
 
-[11-cronograma-e-status.md](11-cronograma-e-status.md) — prazos declarados do TCC e status atual.
+[11-cronograma-e-status.md](11-cronograma-e-status.md) — linha do tempo e status atual.

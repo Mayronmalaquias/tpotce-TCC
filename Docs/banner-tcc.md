@@ -1,5 +1,14 @@
 # Conteúdo do Banner — BeeIA
 
+> **Rascunho de 06/09/2026, substituído pela versão final `BeeIA_Banner_80x120-v1` (PDF).**
+> Mantido como registro. O banner final mudou em relação a este texto:
+>
+> - **Formato:** 80 × 120 cm (não 90 × 120).
+> - **Título:** "BeeIA - Desenvolvimento de Honeypots com Análise de Ameaças baseada em Inteligência Artificial".
+> - **Números:** 28,8 dias de coleta contínua, 21.702 sessões classificadas, 5.280 IPs, 129 países (06/09 a 04/10/2026). O artigo v9 usa números mais recentes (82.166 sessões até 12/11/2026).
+> - **Achados:** colapso do modelo sintético do Dionaea (99,2% numa classe); retreino generaliza (0,868 → 0,826; força bruta F1 0,955); RF, SVM e XGBoost empatam (0,927 ± 0,006); LSTM rende só +1,3 p.p. (este último não está no artigo v9).
+> - **Referências:** QR code para `mirondev.com/referencias`.
+
 Texto pronto para diagramação. Formato de referência: **90 × 120 cm, retrato**,
 o padrão de banner acadêmico. Leitura a 1–2 metros de distância.
 

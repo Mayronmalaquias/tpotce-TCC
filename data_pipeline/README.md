@@ -30,7 +30,31 @@ python build_dionaea_dataset.py            # 500 sessões por classe (padrão)
 
 Saída em `../data/dataset/`: `dionaea_logs.jsonl`, `dionaea_session_labels.csv`, `dionaea_training_features.csv`. Detalhes das 10 features e das 4 classes em [`ml/dionaea/README.md`](../ml/dionaea/README.md).
 
-> Nenhuma dependência externa — usa apenas Python stdlib (`json`, `re`, `csv`, `datetime`, `statistics`).
+### Dionaea com tráfego real (modelo em produção)
+
+| Arquivo | O que faz |
+|---|---|
+| `extract_dionaea_real.py` | Extrai as 7 features das capturas reais. Existe separado de `extract_dionaea_features.py` porque o schema real do Dionaea não tem nada a ver com o do gerador sintético. |
+| `label_dionaea_real.py` | Rotula as sessões reais por regras derivadas das distribuições observadas (6 classes) e separa uma amostra para validação manual. |
+
+O treino com esses dados é `ml/dionaea/train_real.py`.
+
+### Coleta real e avaliação
+
+| Arquivo | O que faz |
+|---|---|
+| `relatorio_coleta.py` | Fecha um período de coleta com números verificáveis (sessões, IPs, países, classes). |
+| `grafico_coleta.py` | Gráfico de sessões por dia e honeypot a partir do JSON do `relatorio_coleta.py`. |
+| `exclusions.py` | Lista as sessões que são tráfego nosso (testes), para tirá-las da avaliação sem alterar o banco. |
+| `correlacionar_amostra.py` | Confere se cada sessão do banco tem lastro no log bruto do honeypot. |
+| `amostra_avaliacao.py` | Sorteia a amostra de avaliação e gera a planilha de revisão **cega** (`revisao_cega.csv`, sem a previsão) e `previsoes.csv` separada. |
+| `exportar_evidencias_revisao.py` | Extrai do log bruto os eventos de cada sessão da amostra, para o revisor decidir com o log em mãos. |
+| `importar_rotulos.py` | Preenche `revisao_cega.csv` com os rótulos gravados pela tela de rotulagem. |
+| `avaliar_amostra.py` | Apura matriz de confusão, precisão, recall, F1 por classe, macro-F1 e concordância entre revisores. Recusa produzir número sem rótulo humano. |
+
+Testes: `test_avaliacao.py`, `test_exclusions.py`, `test_importar_rotulos.py`. Fluxo completo em [`md-usotcc/coleta-e-avaliacao.md`](../md-usotcc/coleta-e-avaliacao.md).
+
+> Os geradores e extratores usam apenas Python stdlib (`json`, `re`, `csv`, `datetime`, `statistics`). Os scripts de coleta e avaliação podem usar bibliotecas de análise (ver os imports de cada um).
 
 ---
 

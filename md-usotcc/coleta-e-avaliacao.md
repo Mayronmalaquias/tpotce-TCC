@@ -1,5 +1,14 @@
 # Período de coleta e avaliação dos classificadores — 10/09/2026
 
+> **Situação em 30/11/2026.** Este documento registra o estado de 10/09/2026 e
+> foi mantido como está. Desde então: a rotulagem cega das 200 sessões foi feita
+> pelos dois revisores na tela de rotulagem do painel (outubro/2026; os rótulos
+> ficam na VM e entram em `revisao_cega.csv` via `importar_rotulos.py`); a
+> apuração com `avaliar_amostra.py` ainda não foi incorporada ao artigo. A coleta
+> continuou: até 12/11/2026 eram 82.166 sessões de 12.037 IPs e 151 países. Ver
+> [Docs/Process/09-resultados-e-experimentos.md](../Docs/Process/09-resultados-e-experimentos.md)
+> e [Docs/Process/11-cronograma-e-status.md](../Docs/Process/11-cronograma-e-status.md).
+
 Fecha os itens 4 e 5 do plano. Os números vêm de scripts que qualquer pessoa
 pode rodar de novo; nenhum foi digitado à mão a partir da tela.
 
@@ -207,7 +216,7 @@ rotulagem em que os próprios humanos discordam não sustenta conclusão.
 
 ## 4. O que fica pendente
 
-1. **Concluir a rotulagem manual das 200 sessões:** A verdade-terreno requer
+1. ~~**Concluir a rotulagem manual das 200 sessões**~~ — feita em outubro/2026 na tela de rotulagem; falta a apuração. Texto original: A verdade-terreno requer
    anotação humana independente; nenhum rótulo foi sintetizado automaticamente
    para evitar contaminação metodológica antes da apuração formal.
 2. **Investigação das classes não observadas em produção:** Duas das quatro

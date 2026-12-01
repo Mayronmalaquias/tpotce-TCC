@@ -3,7 +3,22 @@
 Modelo de Machine Learning específico para o honeypot **Cowrie**.
 Classifica cada sessão de ataque em uma de 4 categorias com base em 13 features comportamentais.
 
-> Cada honeypot do projeto terá sua própria pasta dentro de `ml/` com modelo e features específicos para o tipo de tráfego que ele captura.
+> Cada honeypot do projeto tem sua própria pasta dentro de `ml/` com modelo e features específicos para o tipo de tráfego que ele captura (ver [`ml/dionaea/README.md`](../dionaea/README.md)).
+
+## Situação em produção (30/11/2026)
+
+O modelo em produção ainda é o **treinado com dados sintéticos**. No tráfego real (06/09 a 12/11/2026, 70.534 sessões):
+
+| Classe prevista | Sessões | % | Confiança média |
+|---|---|---|---|
+| `brute_force` | 69.550 | 98,6 | 0,64 |
+| `recon` | 953 | 1,4 | 0,72 |
+| `malware_download` | 26 | < 0,1 | 0,63 |
+| `command_injection` | 5 | < 0,1 | 0,30 |
+
+Na amostra de avaliação, 56% das sessões do Cowrie só abrem e fecham a conexão, sem nenhuma tentativa de login: comportamento que nenhuma classe sintética descreve, e que o modelo rotula como `brute_force`. Por isso o retreino com tráfego real é a próxima etapa (ver "Retreinamento com dados reais" abaixo).
+
+Em laboratório, com ambiguidade injetada no gerador, RF, SVM (normalizada) e XGBoost empatam: F1-macro 0,927 ± 0,006 em 30 execuções (`ml/experiments/results/report.md`).
 
 ---
 
@@ -82,9 +97,9 @@ Todas numéricas. O modelo **não usa** IP de origem — a classificação é pu
 
 ---
 
-## Retreinamento com dados reais
+## Retreinamento com dados reais (pendente)
 
-Após o Cowrie coletar ataques reais, use o mesmo script apontando para o CSV de features reais:
+O Cowrie já coletou tráfego real suficiente; o retreino ainda não foi feito. Use o mesmo script apontando para o CSV de features reais:
 
 ```bash
 # 1. Extrair features dos logs reais
@@ -113,7 +128,7 @@ ml/
 ├── cowrie/      ← SSH/Telnet (atual)
 │   ├── train.py
 │   └── models/
-├── dionaea/     ← malware/exploits (futuro)
+├── dionaea/     ← malware/exploits (implementado)
 │   ├── train.py
 │   └── models/
 └── heralding/   ← credenciais multi-protocolo (futuro)

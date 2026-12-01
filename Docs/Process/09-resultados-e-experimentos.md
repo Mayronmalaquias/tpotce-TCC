@@ -1,66 +1,99 @@
-# Processo 09 — Resultados e Experimentos (Artigo TCC1, Seção 5)
+# Processo 09 — Resultados e Experimentos
 
-Fonte: `Docs/TCC_SENDLER/Artigo_TCC1_ENGC_ENGT_CCO.pdf`.
+> Atualizado em 30/11/2026. Fonte principal: artigo final do TCC2 (`BeeIA_Artigo_TCC2_v9`, PDF), Seção 5. A parte do TCC1 (`Docs/TCC_SENDLER/Artigo_TCC1_ENGC_ENGT_CCO.pdf`) está no fim, como registro.
 
 ## 5.1 Desempenho dos classificadores
 
-Os três modelos (Random Forest, SVM, XGBoost) foram treinados em **1.600 amostras (80%)** e avaliados em **400 amostras de teste (20%)**.
+O treinamento inicial usou **2.000 sessões sintéticas** (1.600 de treino, 400 de teste). Sob validação cruzada, Random Forest e XGBoost atingiram F1-macro de **1,0000**, e a SVM, cerca de **0,85**. A diferença vinha da **falta de normalização** das features na SVM e foi corrigida com `StandardScaler`.
 
-### Comparativo de F1-macro (validação cruzada)
+O Random Forest foi escolhido pelo menor custo de inferência e não errou nenhuma das 400 sessões de teste. Esse resultado perfeito reflete a separabilidade do dado sintético, não o desempenho esperado em tráfego real (Arp et al., 2022; Sommer e Paxson, 2010).
 
-| Algoritmo | F1-macro |
+### Robustez com ambiguidade crescente
+
+O gerador passou a injetar ambiguidade de 0 (dado original) a 1: sobreposição entre classes, sessões truncadas e erros de rotulagem. Os três modelos degradam juntos e, com ambiguidade 0,6, **empatam**:
+
+| Modelo | F1-macro (30 execuções) |
 |---|---|
-| Random Forest | **1,0000** |
-| SVM | 0,8525 |
-| XGBoost | **1,0000** |
+| Random Forest | 0,9265 ± 0,0058 |
+| SVM (normalizada) | 0,9281 ± 0,0056 |
+| XGBoost | 0,9265 ± 0,0063 |
 
-O comportamento inferior da SVM decorre da natureza não linear e puramente tabular de algumas fronteiras de decisão do dataset sintético — abordagens baseadas em árvores de decisão demonstram maior capacidade de particionamento do espaço amostral nesses casos.
+O Random Forest segue em produção por ser o mais leve. Fonte: `ml/experiments/results/report.md` (gerado por `ml/experiments/run_experiments.py`).
 
-### Modelo escolhido para produção: Random Forest
-
-Apesar do empate técnico com XGBoost, optou-se pelo **Random Forest** devido ao seu **menor custo computacional de inferência** em comparação ao modelo sequencial do XGBoost — decisão relevante para um sistema que classifica sessões em tempo real.
-
-### Matriz de confusão do Random Forest (400 amostras de teste)
-
-| Real \ Predito | brute_force | cmd_injection | malware_dl | recon |
-|---|---|---|---|---|
-| **brute_force** | 100 | 0 | 0 | 0 |
-| **cmd_injection** | 0 | 100 | 0 | 0 |
-| **malware_dl** | 0 | 0 | 100 | 0 |
-| **recon** | 0 | 0 | 0 | 100 |
-
-**Acurácia geral = 1,0000; F1-macro = 1,0000.** Não foram registrados falsos positivos ou falsos negativos no conjunto de teste.
-
-> A perfeita segregação reflete a separabilidade do **dataset sintético**. A matriz de confusão teoricamente esperada em dados mais ambíguos evidenciaria maior sobreposição entre `recon` e `command_injection` (ambas envolvem login bem-sucedido) — a distinção seria feita principalmente por `has_reverse_shell` e `command_rate_per_min`.
-
-### Importância das features (Random Forest)
-
-As variáveis **`command_count`** e **`has_reverse_shell`** consolidaram-se como os principais preditores para a separação das classes.
+> O banner cita ainda um experimento com LSTM sobre a sequência crua de eventos (+1,3 ponto percentual, a um custo de treino muito maior). Esse experimento não aparece no artigo v9.
 
 ## 5.2 Validação do pipeline
 
-Testes simulados com **Hydra** (brute force), **Metasploit** (command injection) e scripts de reconhecimento confirmaram **latência inferior a 2 segundos** da sessão até o dashboard, incluindo atualização do mapa de calor em tempo real. O bloqueio via `iptables` foi verificado com `iptables -L`.
+Testes simulados com Hydra (brute force), Metasploit (command injection) e scripts de reconhecimento confirmaram **latência inferior a 2 segundos** da sessão ao dashboard.
 
-> **Status de implementação:** não há scripts, harness de teste ou evidências desses testes versionados no repositório atual — são descritos no artigo como validação experimental realizada, mas não reproduzível diretamente a partir do código presente. Ver [10-limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md).
+> Não há scripts nem evidências desses testes versionados no repositório. Ver [10-limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md).
 
-## 5.3 Validação com Red Teaming
+## 5.3 Relatório gerado pela LLM
 
-Testes de penetração reais (Red Teaming) foram conduzidos em ambiente controlado, com equipes **sem conhecimento prévio dos limiares do sistema**, fornecendo estimativas mais conservadoras e realistas das métricas de detecção — complementando a validação sintética.
+Sumário executivo de um relatório real gerado pelo `claude-haiku-4-5`:
 
-> Idem: sem artefatos versionados no repositório.
+> *"Nos últimos sete dias, o sistema registrou 11.211 tentativas de ataque [...]. O histórico completo acumula 80.567 ataques de 11.574 IPs únicos, caracterizados predominantemente por força bruta contra serviços SSH/Telnet (85% dos ataques)."*
 
-## 5.4 Relatório gerado pela LLM (exemplo ilustrativo)
+O relatório separa as recomendações para as redes de produção (restringir SSH e Telnet a VPN, limitar tentativas de login) das que valem para o honeypot, que funciona só como sensor. A revisão humana continua necessária: o texto trouxe termos sem tradução ("France", "campaña") e uma faixa de IPs ambígua.
 
-> *"Sumário Executivo: No período analisado, o sistema identificou 342 tentativas de intrusão: 68% brute_force, 18% recon e 14% sofisticadas (malware download ou reverse shell). Três IPs foram bloqueados automaticamente. Recomenda-se revisão das políticas SSH e adoção de autenticação por chave pública."*
+## 5.4 Operação em ambiente real
 
-> Este relatório é um exemplo do output esperado do módulo LLM descrito na teoria (Seção 2.4) e na implementação (Seção 4.5 do artigo) — **o módulo em si não está implementado no backend**.
+**Primeiros 28,8 dias (06/09 a 04/10/2026):** nenhuma interrupção acima de 3 horas; 21.702 sessões de 5.280 IPs e 129 países (números do banner); 97,7% das sessões do Cowrie classificadas como força bruta.
 
-## Discussão — contribuições (Seção 6.1 do artigo)
+**Até 12/11/2026:** **82.166 sessões** de **12.037 IPs** e **151 países**, sem nenhum dia sem registro; pico de 15.833 sessões do Cowrie em 28/10.
+
+| Classe prevista | Sessões | % | Confiança média |
+|---|---|---|---|
+| ***Cowrie*** (70.534 sessões, 5.887 IPs) | | | |
+| `brute_force` | 69.550 | 98,6 | 0,64 |
+| `recon` | 953 | 1,4 | 0,72 |
+| `malware_download` | 26 | < 0,1 | 0,63 |
+| `command_injection` | 5 | < 0,1 | 0,30 |
+| ***Dionaea*** (11.632 sessões, 6.624 IPs) | | | |
+| `service_probe` | 11.161 | 96,0 | 0,89 |
+| `credential_bruteforce` | 209 | 1,8 | 0,86 |
+| `connection_flood` | 152 | 1,3 | 0,92 |
+| `port_scan` | 64 | 0,6 | 0,78 |
+| `malware_download` | 34 | 0,3 | 0,79 |
+| `exploit_attempt` | 12 | 0,1 | 0,59 |
+
+- No Cowrie, as sessões duram em média 12,6 s, com 0,1 comando por sessão. Houve 1.126 logins aceitos, mas só 37 usos de wget/curl, um download e nenhum reverse shell: predominam ataques automatizados de baixa sofisticação.
+- Na amostra de avaliação, **56%** das 134 sessões do Cowrie só abrem e fecham a conexão, sem tentativa de login. Nenhuma classe do laboratório descreve isso, e o modelo rotula como força bruta.
+- Geolocalização: França 33,3%, EUA 12,4%, Alemanha 10,8%.
+- Só 25 sessões do Cowrie atingiram confiança de 0,95. Nenhum IP foi bloqueado, porque o bloqueio automático ficou desativado durante a coleta.
+
+## 5.5 Diferença entre simulação e realidade
+
+O modelo sintético do Dionaea, com F1-macro de **1,00** em laboratório, **colapsou** diante de 14 dias de tráfego real (112.364 eventos de 1.576 IPs, de 22/08 a 06/09/2026): 99,2% das sessões numa única classe, e duas classes nunca previstas. A causa: duas das features que definiam essas classes (`has_shellcode`, `has_download`) não aparecem na captura real.
+
+Retreino com tráfego real, rotulado por regras em seis classes e usando só as 7 features que o backend extrai ao vivo:
+
+| Modelo | F1-macro |
+|---|---|
+| Com todas as 7 features | **0,868** |
+| Sem as features que definem os rótulos (contagem de logins e indicador de download) | **0,826** |
+
+Mesmo sem ver a contagem de logins, o modelo reconhece a força bruta com **F1 de 0,955**, só pelo ritmo e volume das conexões: o comportamento tem sinal próprio, além da regra. `exploit_attempt` tem F1 de só 0,333.
+
+## Avaliação com rótulos humanos
+
+Amostra de **200 sessões**, sorteada do banco sem interseção com o treino, rotulada às cegas pelos dois autores (sem ver a previsão do modelo) na tela de rotulagem do painel. A apuração (matriz de confusão, F1 por classe, concordância entre revisores) ainda não foi incorporada ao artigo. Procedimento em [`md-usotcc/coleta-e-avaliacao.md`](../../md-usotcc/coleta-e-avaliacao.md).
+
+## Discussão — contribuições (Seção 6.1 do artigo v9)
 
 1. Integração de Cowrie, Dionaea, ML e LLM em plataforma aberta.
-2. Avaliação comparativa de RF, SVM e XGBoost como baseline.
-3. Gerador sintético que elimina o *cold start problem*.
-4. LLM como camada de interpretação contextual para gestores.
+2. Comparação de RF, SVM e XGBoost.
+3. Gerador sintético que permitiu construir e validar o pipeline antes de haver dados reais (*cold start*), embora não substitua o treino com tráfego real.
+4. LLM como camada de interpretação para gestores.
+5. Medição da diferença entre o desempenho em dados sintéticos e em tráfego real.
+
+---
+
+## Registro: resultados do TCC1
+
+O artigo do TCC1 relatava F1-macro de 1,0000 para RF e XGBoost e 0,8525 para a SVM, atribuindo a diferença à natureza das fronteiras de decisão. No TCC2 ficou demonstrado que a causa era a falta de normalização. A matriz de confusão do RF no teste sintético era diagonal (100 acertos em cada uma das 4 classes), e as features mais importantes eram `command_count` e `has_reverse_shell`.
+
+O TCC1 também citava uma validação com Red Teaming e um relatório da LLM ilustrativo ("342 tentativas de intrusão..."). O Red Teaming não tem artefatos no repositório e não aparece no artigo v9. O relatório ilustrativo foi substituído pelo relatório real da Seção 5.3.
 
 ## Próximo processo
 

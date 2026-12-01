@@ -8,10 +8,10 @@
 
 1. **Honeypots** — iscas de rede que atraem e registram ataques reais: **Cowrie** (SSH/Telnet) e **Dionaea** (SMB/FTP/MSSQL/MQTT e outros serviços vulneráveis emulados, foco em captura de malware).
 2. **Machine Learning** — classifica cada sessão de ataque automaticamente por tipo, com base em comportamento (não em assinaturas) — um modelo por honeypot, com features específicas para o tipo de tráfego capturado.
-3. **LLM** — gera relatórios em linguagem natural (sumário executivo, análise técnica, recomendações de mitigação) a partir dos dados agregados.
-4. **Dashboard em tempo real** — exibe ataques, gráficos e mapa geográfico conforme chegam.
+3. **LLM** — gera relatórios em linguagem natural (sumário executivo, análise técnica, recomendações de mitigação) a partir dos dados agregados, e responde perguntas no chat "Pergunte à IA".
+4. **Dashboard em tempo real** — exibe ataques, gráficos e mapa geográfico conforme chegam, com busca no histórico inteiro, log de cada sessão e tela de rotulagem cega.
 
-Todas as quatro camadas descritas no artigo do TCC1 já estão implementadas no código (ver [10-limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md) para o que ainda falta: componente `HeatMap.jsx`, harness de testes formal e coleta de dados reais).
+As quatro camadas estão implementadas e **em operação real na AWS desde 22/08/2026**. Até 12/11/2026, o sistema registrou 82.166 sessões de ataque de 12.037 IPs e 151 países. O que ainda falta (retreino do Cowrie com tráfego real, apuração da rotulagem cega, `HeatMap.jsx`) está em [10-limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md).
 
 ## Problema que resolve
 
@@ -29,7 +29,7 @@ Todas as quatro camadas descritas no artigo do TCC1 já estão implementadas no 
 
 - Curso: Engenharia/Ciência da Computação — Centro Universitário IESB.
 - Cronograma e prazos: ver [11-cronograma-e-status.md](11-cronograma-e-status.md).
-- Artigo-fonte: `Docs/TCC_SENDLER/Artigo_TCC1_ENGC_ENGT_CCO.pdf`.
+- Artigo-fonte: `Docs/TCC_SENDLER/Artigo_TCC1_ENGC_ENGT_CCO.pdf` (TCC1). Versão final do TCC2: `BeeIA_Artigo_TCC2_v9` (PDF), com o título *"BeeIA - Desenvolvimento de Honeypots com Análise de Ameaças baseada em Inteligência Artificial"*.
 
 ## Próximo processo
 

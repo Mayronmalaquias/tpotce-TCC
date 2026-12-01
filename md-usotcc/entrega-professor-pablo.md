@@ -1,5 +1,14 @@
 # Relatório Técnico: Coleta em Ambiente Real, Contenção de Infraestrutura e Avaliação de Modelos
 
+> **Situação em 30/11/2026.** Este documento registra o estado de 10/09/2026 e
+> foi mantido como está. Desde então: a rotulagem cega das 200 sessões foi feita
+> pelos dois revisores na tela de rotulagem do painel (outubro/2026; os rótulos
+> ficam na VM e entram em `revisao_cega.csv` via `importar_rotulos.py`); a
+> apuração com `avaliar_amostra.py` ainda não foi incorporada ao artigo. A coleta
+> continuou: até 12/11/2026 eram 82.166 sessões de 12.037 IPs e 151 países. Ver
+> [Docs/Process/09-resultados-e-experimentos.md](../Docs/Process/09-resultados-e-experimentos.md)
+> e [Docs/Process/11-cronograma-e-status.md](../Docs/Process/11-cronograma-e-status.md).
+
 **Projeto:** BeeIA — Análise de Ameaças em Sistemas Ciber-Físicos Usando Honeypots e Inteligência Artificial  
 **Data de Fechamento do Experimento:** 10 de setembro de 2026  
 **Ambiente de Execução:** Instância AWS EC2 (Amazon Linux 2023), conteinerização via Docker Compose (derivado do T-Pot CE)

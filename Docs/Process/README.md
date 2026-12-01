@@ -12,14 +12,15 @@ Cada arquivo nesta pasta documenta **um processo específico** do projeto BeeIA 
 | 06 | [backend-api-tempo-real.md](06-backend-api-tempo-real.md) | Processo de classificação, persistência e resposta em tempo real |
 | 07 | [frontend-dashboard.md](07-frontend-dashboard.md) | Processo de visualização dos ataques |
 | 08 | [referencial-teorico.md](08-referencial-teorico.md) | Base teórica do artigo — honeypots, ML, LLM |
-| 09 | [resultados-e-experimentos.md](09-resultados-e-experimentos.md) | Métricas, validação e resultados obtidos no artigo |
-| 10 | [limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md) | O que falta implementar, lacunas artigo × código |
-| 11 | [cronograma-e-status.md](11-cronograma-e-status.md) | Datas de entrega do TCC e status |
+| 09 | [resultados-e-experimentos.md](09-resultados-e-experimentos.md) | Resultados do artigo v9: laboratório, operação real e simulação × realidade |
+| 10 | [limitacoes-e-trabalhos-futuros.md](10-limitacoes-e-trabalhos-futuros.md) | Limitações, lacunas artigo × código e trabalhos futuros |
+| 11 | [cronograma-e-status.md](11-cronograma-e-status.md) | Situação atual e linha do tempo do projeto |
 | 12 | [honeypot-dionaea.md](12-honeypot-dionaea.md) | Segundo honeypot: infraestrutura, pipeline, ML e integração no backend/frontend |
 | 13 | [deploy-publicacao-aws.md](13-deploy-publicacao-aws.md) | Publicação em produção: instância AWS EC2, acesso via SSM, backend como serviço, domínio próprio |
 
-> Para o texto do TCC2 com os resultados medidos e as correções que o artigo do
-> TCC1 precisa, veja [artigo-tcc2-consolidado.md](../artigo-tcc2-consolidado.md).
-> O conteúdo do banner está em [banner-tcc.md](../banner-tcc.md).
+> A versão final do artigo é o PDF `BeeIA_Artigo_TCC2_v9`, e a do banner, o PDF
+> `BeeIA_Banner_80x120-v1`. Os rascunhos de 06/09/2026 estão em
+> [artigo-tcc2-consolidado.md](../artigo-tcc2-consolidado.md) e
+> [banner-tcc.md](../banner-tcc.md).
 
 > Para uma visão consolidada de tudo em um único documento, veja [PROJECT_CONTEXT.md](../../PROJECT_CONTEXT.md) na raiz do repositório. Os arquivos aqui detalham cada processo individualmente; o `PROJECT_CONTEXT.md` é o resumo executivo.

@@ -11,9 +11,16 @@ Orientador: Prof. Pablo Coelho Ferreira
 O BeeIA é um sistema de monitoramento de ameaças cibernéticas que combina quatro tecnologias:
 
 - **Honeypots Cowrie e Dionaea** — iscas de rede que atraem e registram ataques reais: Cowrie (SSH/Telnet) e Dionaea (SMB/FTP/MSSQL/MQTT e outros serviços vulneráveis emulados, foco em captura de malware)
-- **Machine Learning** — classifica cada sessão de ataque automaticamente por tipo e criticidade (um modelo por honeypot, com features específicas para cada tipo de tráfego)
-- **LLM** — gera relatórios em linguagem natural (sumário executivo, análise técnica, recomendações) a partir dos dados agregados
-- **Dashboard em tempo real** — exibe ataques, gráficos e mapa geográfico conforme chegam
+- **Machine Learning** — classifica cada sessão de ataque automaticamente por tipo (um modelo por honeypot: o do Cowrie usa 13 features e foi treinado com dados sintéticos; o do Dionaea usa 7 features e foi retreinado com tráfego real)
+- **LLM** — gera relatórios em linguagem natural (sumário executivo, análise técnica, recomendações) a partir dos dados agregados, e responde perguntas sobre os ataques no chat "Pergunte à IA"
+- **Dashboard em tempo real** — exibe ataques, gráficos e mapa geográfico conforme chegam; tem busca com filtros no histórico inteiro, log bruto de cada sessão em formato de terminal e a tela de rotulagem cega
+
+### Situação atual (30/11/2026)
+
+- Em produção na AWS (EC2 t3.micro) desde **22/08/2026**; sessões gravadas no banco desde **06/09/2026**.
+- Até 12/11/2026: **82.166 sessões** de **12.037 IPs** e **151 países** (85,8% Cowrie, 14,2% Dionaea).
+- Rotulagem cega de 200 sessões feita pelos dois revisores na tela de rotulagem; a apuração das métricas sobre dados reais ainda não foi incorporada ao artigo.
+- Artigo final: `BeeIA_Artigo_TCC2_v9` (PDF). Banner: `BeeIA_Banner_80x120-v1` (PDF).
 
 ---
 
@@ -63,8 +70,8 @@ Para os detalhes de configuração do acesso, consulte o [guia de proteção do 
 │       │  evento de fim de sessão → dispara classificação             │
 │       ↓                                                              │
 │  backend/classifier.py         backend/dionaea_classifier.py        │
-│       │  13 features               │  10 features                   │
-│       │  cowrie_rf.joblib          │  dionaea_rf.joblib              │
+│       │  13 features               │  7 features                    │
+│       │  cowrie_rf.joblib          │  dionaea_real_rf.joblib         │
 │       ↓                           ↓                                  │
 │       └──────────┬────────────────┘                                  │
 │                   ↓                                                  │
@@ -72,15 +79,19 @@ Para os detalhes de configuração do acesso, consulte o [guia de proteção do 
 │       ├──→ backend/geo.py         geolocaliza o IP (ip-api.com)     │
 │       ├──→ backend/firewall.py    bloqueia IPs (confiança ≥ 95%)    │
 │       ├──→ backend/llm.py         gera relatório sob demanda        │
+│       ├──→ backend/chat.py        chat com a IA (consulta o banco)  │
 │       └──→ WebSocket              transmite para o dashboard         │
 │                                           │                          │
 │                                           ↓                          │
 │                                   frontend/  (React + Vite)          │
 │                                   ├── cards de métricas              │
 │                                   ├── feed de ataques ao vivo        │
+│                                   ├── central de ataques (filtros)   │
+│                                   ├── log da sessão em terminal      │
 │                                   ├── gráficos (barras + donut)      │
 │                                   ├── mapa geográfico (Leaflet)      │
-│                                   └── relatório em linguagem natural │
+│                                   ├── relatório + chat com a IA      │
+│                                   └── rotulagem cega                 │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -109,8 +120,9 @@ beeia/
 │   │   ├── train.py           #   Treina o classificador (RF, SVM ou XGBoost)
 │   │   ├── requirements.txt
 │   │   └── models/            #   Modelos salvos (gitignored)
-│   └── dionaea/                # Modelo ML específico do Dionaea (10 features)
-│       ├── train.py
+│   └── dionaea/                # Modelo ML específico do Dionaea
+│       ├── train.py           #   Treino com dados sintéticos (10 features)
+│       ├── train_real.py      #   Treino com tráfego real rotulado (7 features) — modelo em produção
 │       ├── requirements.txt
 │       └── models/            #   Modelos salvos (gitignored)
 │
@@ -123,19 +135,35 @@ beeia/
 │   ├── firewall.py            #   Bloqueia IPs (iptables / netsh)
 │   ├── geo.py                 #   Geolocalização de IPs
 │   ├── llm.py                 #   Relatórios em linguagem natural (API Anthropic)
+│   ├── chat.py                #   Chat "Pergunte à IA" (ferramentas somente-leitura sobre o banco)
+│   ├── filtros.py             #   Filtros da busca (Central de ataques e chat)
+│   ├── sessao_log.py          #   Lê o log bruto de uma sessão (busca binária no log do honeypot)
+│   ├── rotulagem.py           #   Rotulagem cega da amostra de avaliação
+│   ├── auth.py                #   Login e API key
+│   ├── ratelimit.py           #   Rate limiting por IP
+│   ├── tests/                 #   Testes (pytest)
 │   └── requirements.txt
 │
 ├── frontend/                  # Dashboard React + Vite
 │   └── src/
 │       ├── App.jsx
 │       ├── components/
-│       │   ├── Overview.jsx   #   Cards de métricas
-│       │   ├── AttackFeed.jsx #   Feed de ataques em tempo real
-│       │   ├── Charts.jsx     #   Gráficos (Recharts)
-│       │   ├── GeoMap.jsx     #   Mapa geográfico (Leaflet)
-│       │   └── Report.jsx     #   Relatório em linguagem natural (LLM)
-│       └── hooks/
-│           └── useWebSocket.js
+│       │   ├── Login.jsx           #   Tela de login
+│       │   ├── Overview.jsx        #   Cards de métricas
+│       │   ├── AttackFeed.jsx      #   Feed de ataques em tempo real
+│       │   ├── AttackExplorer.jsx  #   Central de ataques: busca com filtros no histórico inteiro
+│       │   ├── SessionTerminal.jsx #   Log bruto da sessão em formato de terminal
+│       │   ├── IpDetail.jsx        #   Detalhe de um IP
+│       │   ├── Charts.jsx          #   Gráficos (Recharts)
+│       │   ├── GeoMap.jsx          #   Mapa geográfico (Leaflet)
+│       │   ├── Report.jsx          #   Relatório em linguagem natural (LLM)
+│       │   ├── Chat.jsx            #   Chat "Pergunte à IA"
+│       │   └── Rotulagem.jsx       #   Rotulagem cega
+│       ├── hooks/
+│       │   └── useWebSocket.js
+│       └── lib/
+│           ├── api.js
+│           └── tempo.js            #   Exibe todos os horários em America/Sao_Paulo
 │
 ├── data/                      # Dados gerados (gitignored)
 │   ├── cowrie/log/            #   Logs brutos do Cowrie
@@ -177,6 +205,8 @@ Isso cria em `data/dataset/`:
 - `session_labels.csv` / `dionaea_session_labels.csv` — rótulos por sessão
 - `training_features.csv` (13 features) / `dionaea_training_features.csv` (10 features)
 
+> Em produção, o Dionaea usa o modelo retreinado com tráfego real (`train_real.py`, 7 features). O modelo sintético do Dionaea colapsou diante do tráfego real (99,2% das sessões numa única classe); ver Seção 5.5 do artigo.
+
 ### Passo 2 — Treinar os modelos de ML
 
 ```bash
@@ -184,7 +214,7 @@ cd ml/cowrie   && pip install -r requirements.txt && python train.py
 cd ../dionaea  && pip install -r requirements.txt && python train.py
 ```
 
-Gera `ml/cowrie/models/cowrie_rf.joblib` e `ml/dionaea/models/dionaea_rf.joblib` com as métricas de acurácia. **O modelo do Dionaea é opcional** — se ausente, o backend sobe normalmente só com o Cowrie ativo.
+Gera `ml/cowrie/models/cowrie_rf.joblib` e `ml/dionaea/models/dionaea_rf.joblib` com as métricas (F1-macro sob validação cruzada). Em produção, o backend carrega `dionaea_real_rf.joblib`, gerado por `ml/dionaea/train_real.py`. **O modelo do Dionaea é opcional** — se ausente, o backend sobe normalmente só com o Cowrie ativo.
 
 ### Passo 3 — Subir os Honeypots
 
@@ -221,18 +251,23 @@ Acesse `http://localhost:5173`.
 
 Após os honeypots coletarem ataques reais, é possível retreinar os modelos com dados autênticos (mesmo fluxo para os dois):
 
+**Dionaea (feito em setembro/2026):** as sessões reais de 22/08 a 06/09 foram rotuladas por regras (`data_pipeline/label_dionaea_real.py`, seis classes) e o modelo foi retreinado só com as 7 features que o backend extrai em tempo real:
+
 ```bash
-# 1. Extrair features dos logs reais
+cd ml/dionaea && python train_real.py   # lê data/captura_real/dionaea_real_labeled.csv
+```
+
+Resultado: F1-macro de 0,868; sem as features que definem os rótulos, 0,826.
+
+**Cowrie (pendente):** ainda usa o modelo sintético. O fluxo previsto é o mesmo:
+
+```bash
 cd data_pipeline
 python extract_features.py          # lê data/cowrie/log/cowrie.json
-python extract_dionaea_features.py  # lê data/dionaea/log/dionaea.json
-
-# 2. Revisar/rotular os dados (opcional — modelo pode usar pseudo-labels)
-
-# 3. Retreinar
-cd ml/cowrie  && python train.py --dataset ../../data/dataset/real_features.csv
-cd ../dionaea && python train.py --dataset ../../data/dataset/dionaea_real_features.csv
+cd ../ml/cowrie && python train.py --dataset ../../data/dataset/real_features.csv
 ```
+
+A avaliação com rótulos humanos (amostra de 200 sessões, rotulagem cega) está descrita em [`md-usotcc/coleta-e-avaliacao.md`](md-usotcc/coleta-e-avaliacao.md).
 
 ---
 
@@ -240,12 +275,12 @@ cd ../dionaea && python train.py --dataset ../../data/dataset/dionaea_real_featu
 
 Os honeypots são feitos para ficar públicos; **o dashboard/API não são**. Antes de expor o sistema fora da sua máquina:
 
-1. Defina `BEEIA_API_KEY` no `.env` e `VITE_API_KEY` (mesmo valor) no `frontend/.env`, rebuilde o frontend.
+1. Defina `BEEIA_API_KEY`, `BEEIA_LOGIN_USER` e `BEEIA_LOGIN_PASSWORD_HASH` no `.env`. O painel pede usuário e senha, e `POST /api/login` devolve a chave (desde 10/09/2026 a chave não é mais embutida no bundle; `VITE_API_KEY` não é usada).
 2. Ajuste `CORS_ORIGINS` no `.env` para o domínio real do dashboard.
-3. Não exponha a porta 8000 do backend diretamente — use o proxy reverso autenticado (`docker/nginx/dist/conf/beeia.conf`, porta 64298, Basic Auth via `WEB_USER`).
+3. Não exponha a porta 8000 do backend diretamente — use o proxy reverso nginx com TLS (`docker/nginx/dist/conf/beeia.conf`, porta 64298).
 4. Bloqueie a porta 8000 para acesso externo no firewall do host.
 
-Rate limiting já vem ativo por padrão (60 req/min geral, 5 a cada 10 min em `/api/report`). Guia completo: [`md-usotcc/proteger-dashboard.md`](md-usotcc/proteger-dashboard.md).
+Rate limiting já vem ativo por padrão (60 req/min geral, 5 a cada 10 min em `/api/report`, 30 perguntas a cada 10 min em `/api/chat`, 5 tentativas a cada 5 min em `/api/login`). Guia completo: [`md-usotcc/proteger-dashboard.md`](md-usotcc/proteger-dashboard.md).
 
 Para publicar numa instância real (AWS EC2, tier gratuito) — incluindo domínio próprio e certificado confiável via Let's Encrypt — veja [`md-usotcc/publicar-aws.md`](md-usotcc/publicar-aws.md) e [`Docs/Process/13-deploy-publicacao-aws.md`](Docs/Process/13-deploy-publicacao-aws.md).
 
@@ -260,8 +295,11 @@ Para publicar numa instância real (AWS EC2, tier gratuito) — incluindo domín
 | Modelo ML (Dionaea) | [ml/dionaea/README.md](ml/dionaea/README.md) |
 | Backend (API) | [backend/README.md](backend/README.md) |
 | Frontend (Dashboard) | [frontend/README.md](frontend/README.md) |
-| **Documento consolidado para o TCC2** | [Docs/artigo-tcc2-consolidado.md](Docs/artigo-tcc2-consolidado.md) |
-| **Conteúdo do banner** | [Docs/banner-tcc.md](Docs/banner-tcc.md) |
+| **Documento consolidado para o TCC2** (rascunho de 06/09; a versão final é o PDF v9) | [Docs/artigo-tcc2-consolidado.md](Docs/artigo-tcc2-consolidado.md) |
+| **Conteúdo do banner** (rascunho de 06/09; a versão final é o PDF v1) | [Docs/banner-tcc.md](Docs/banner-tcc.md) |
+| Coleta e avaliação dos classificadores | [md-usotcc/coleta-e-avaliacao.md](md-usotcc/coleta-e-avaliacao.md) |
+| Contenção de saída, integridade e alertas | [md-usotcc/contencao-e-alertas.md](md-usotcc/contencao-e-alertas.md) |
+| Roteiro da apresentação (Resultados e Conclusões) | [md-usotcc/apresentacao-resultados-conclusoes.md](md-usotcc/apresentacao-resultados-conclusoes.md) |
 | Documentação por processo | [Docs/Process/](Docs/Process/README.md) |
 | Guia: proteger o dashboard antes de publicar | [md-usotcc/proteger-dashboard.md](md-usotcc/proteger-dashboard.md) |
 | Guia: publicar numa instância AWS EC2 | [md-usotcc/publicar-aws.md](md-usotcc/publicar-aws.md) |
@@ -275,13 +313,15 @@ Para publicar numa instância real (AWS EC2, tier gratuito) — incluindo domín
 | Honeypots | Cowrie 2.x (SSH/Telnet), Dionaea (SMB/FTP/MSSQL/MQTT/...), Docker |
 | Data Pipeline | Python (stdlib) |
 | Machine Learning | scikit-learn (Random Forest, SVM), XGBoost — um modelo por honeypot |
-| LLM | API Anthropic (Claude) — relatórios em linguagem natural |
-| Backend | FastAPI, SQLite, WebSocket |
+| LLM | API Anthropic: relatórios com `claude-haiku-4-5`; chat "Pergunte à IA" com `claude-opus-5-5` |
+| Backend | FastAPI, SQLite, WebSocket, pytest |
 | Frontend | React 18, Vite, Tailwind CSS, Recharts, Leaflet |
 
 ---
 
-## Cronograma (2026/1)
+## Cronograma original (2026/1)
+
+> Cronograma do TCC1, mantido como registro. O projeto seguiu para o TCC2: implantação na AWS em 22/08/2026, coleta real a partir de 06/09/2026 e artigo final (v9) com dados até 12/11/2026. Situação atual em [Docs/Process/11-cronograma-e-status.md](Docs/Process/11-cronograma-e-status.md).
 
 | Entrega | Data |
 |---|---|

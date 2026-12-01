@@ -24,6 +24,14 @@ ml/cowrie/train.py                           ml/dionaea/train.py
      │  RF (ou SVM/XGBoost), CV 5-fold             │  RF (ou SVM/XGBoost), CV 5-fold
      ↓                                             ↓
 ml/cowrie/models/cowrie_rf.joblib            ml/dionaea/models/dionaea_rf.joblib
+                                             (sintético — não usado em produção)
+
+Dionaea com tráfego real (modelo em produção):
+data/dionaea/log/dionaea.json (captura real de 22/08 a 06/09/2026)
+     → data_pipeline/extract_dionaea_real.py   (7 features)
+     → data_pipeline/label_dionaea_real.py     (rótulos por regras, 6 classes)
+     → ml/dionaea/train_real.py
+     → ml/dionaea/models/dionaea_real_rf.joblib
 ```
 
 Detalhado em [04-pipeline-de-dados.md](04-pipeline-de-dados.md), [05-machine-learning-treinamento.md](05-machine-learning-treinamento.md) e [12-honeypot-dionaea.md](12-honeypot-dionaea.md).
@@ -42,24 +50,28 @@ backend/log_watcher.py (uma instância por honeypot — classe genérica)
      │  evento de fim de sessão → dispara classificação
      ↓
 backend/classifier.py                backend/dionaea_classifier.py
-     │  13 features                        │  10 features
-     │  cowrie_rf.joblib → predict_proba   │  dionaea_rf.joblib → predict_proba
+     │  13 features                        │  7 features
+     │  cowrie_rf.joblib → predict_proba   │  dionaea_real_rf.joblib → predict_proba
      ↓                                     ↓
      └─────────────────┬───────────────────┘
                         ↓
      ├──→ backend/database.py    salva no SQLite (data/beeia.db, campo honeypot)
      ├──→ backend/geo.py         geolocaliza o IP (ip-api.com)
-     ├──→ backend/firewall.py    bloqueia IPs (confiança ≥ 95%)
+     ├──→ backend/firewall.py    bloqueia IPs (confiança ≥ 95%; desativado na coleta)
      ├──→ backend/llm.py         gera relatório sob demanda (GET /api/report)
+     ├──→ backend/chat.py        chat com a IA (POST /api/chat)
      └──→ WebSocket              transmite para o dashboard
                                         │
                                         ↓
                                 frontend/  (React + Vite)
                                 ├── cards de métricas
                                 ├── feed de ataques ao vivo (com badge de honeypot)
+                                ├── central de ataques (filtros no histórico inteiro)
+                                ├── log da sessão em formato de terminal
                                 ├── gráficos (barras + donut)
                                 ├── mapa geográfico (Leaflet)
-                                └── relatório em linguagem natural (LLM)
+                                ├── relatório e chat com a IA
+                                └── rotulagem cega
 ```
 
 Detalhado em [03-honeypot-cowrie-e-infraestrutura.md](03-honeypot-cowrie-e-infraestrutura.md), [12-honeypot-dionaea.md](12-honeypot-dionaea.md), [06-backend-api-tempo-real.md](06-backend-api-tempo-real.md) e [07-frontend-dashboard.md](07-frontend-dashboard.md).
@@ -86,7 +98,8 @@ beeia/
 ├── data_pipeline/             # Geração e processamento de dados para treino (Cowrie + Dionaea)
 ├── ml/
 │   ├── cowrie/                 # Modelo ML do Cowrie (13 features)
-│   └── dionaea/                # Modelo ML do Dionaea (10 features)
+│   ├── dionaea/                # Modelo ML do Dionaea (7 features em produção; 10 no sintético)
+│   └── experiments/            # Experimentos de ambiguidade e comparação de algoritmos
 ├── backend/                   # API FastAPI
 ├── frontend/                  # Dashboard React + Vite
 ├── data/                      # Dados gerados (gitignored)
@@ -107,7 +120,7 @@ beeia/
 | Proxy/infra | Nginx, tpotinit (herdados do T-Pot CE) |
 | Data Pipeline | Python 3.11+ (stdlib puro) |
 | Machine Learning | scikit-learn (RF, SVM), XGBoost (opcional), joblib — um modelo por honeypot |
-| LLM | API Anthropic (Claude), modelo padrão `claude-haiku-4-5` |
+| LLM | API Anthropic: relatórios com `claude-haiku-4-5`, chat com `claude-opus-5-5` |
 | Backend | FastAPI, SQLite, WebSocket, uvicorn |
 | Frontend | React 18, Vite, Tailwind CSS, Recharts, Leaflet |
 | Geolocalização | ip-api.com (gratuito, sem chave) |

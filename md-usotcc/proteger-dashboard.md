@@ -27,14 +27,13 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 # 2. Configure no .env da raiz (backend lê de lá)
 BEEIA_API_KEY=<chave-gerada>
 
-# 3. Configure a MESMA chave no frontend
-cd frontend
-cp .env.example .env
-# edite frontend/.env e cole a mesma chave em VITE_API_KEY
-
-# 4. Rebuilde o frontend (a chave é embutida no bundle em tempo de build)
-npm run build
+# 3. Configure o login do painel (desde 10/09/2026 a chave NÃO vai mais no frontend)
+cd backend
+python -c 'import auth; print(auth.hash_password("sua-senha"))'
+# no .env: BEEIA_LOGIN_USER=<usuario>  e  BEEIA_LOGIN_PASSWORD_HASH=<saida acima>
 ```
+
+O painel pede usuário e senha; `POST /api/login` devolve a chave. `VITE_API_KEY` não é mais usada — ver "Como o acesso funciona hoje", na Camada 4.
 
 Sem `BEEIA_API_KEY` definida, o backend roda sem autenticação (avisa no log `[BeeIA] AVISO: ...`) — aceitável só em `localhost`/desenvolvimento.
 
@@ -60,7 +59,7 @@ Já ativo por padrão, sem configuração:
 
 É em memória (não sobrevive a múltiplos processos/workers) — suficiente para o BeeIA rodando como processo único.
 
-## Camada 4 — Proxy reverso autenticado (Basic Auth via nginx)
+## Camada 4 — Proxy reverso (nginx com TLS) e login do painel
 
 **A camada mais importante.** Em vez de expor a porta 8000 do backend (e o `npm run dev`/build do frontend) diretamente na internet, coloque tudo atrás do nginx do T-Pot, que já vem com Basic Auth pronto (mesmo mecanismo usado pelo Kibana/painel original do T-Pot).
 
@@ -118,6 +117,8 @@ acima e reinicie o backend. Não há como recuperar a senha antiga — só subst
 
 ### Passo a passo
 
+> Os passos 1 e 5 abaixo descrevem o Basic Auth, que valia até 10/09/2026. Hoje o acesso é pela tela de login (ver acima); o `WEB_USER` não é mais o que protege o painel.
+
 1. **Gere as credenciais WEB_USER** (se ainda não fez isso — mesmo passo do `md-usotcc/rodar-cowrie.md`):
 
    ```bash
@@ -125,7 +126,7 @@ acima e reinicie o backend. Não há como recuperar a senha antiga — só subst
    # cole o resultado em WEB_USER= no .env
    ```
 
-2. **Configure `BEEIA_API_KEY`/`VITE_API_KEY`** (Camada 1, acima) e rode `npm run build` no frontend.
+2. **Configure `BEEIA_API_KEY`, `BEEIA_LOGIN_USER` e `BEEIA_LOGIN_PASSWORD_HASH`** (Camada 1, acima) e rode `npm run build` no frontend.
 
 3. **Confirme onde o backend do BeeIA vai rodar.** O arquivo `docker/nginx/dist/conf/beeia.conf` assume, por padrão, que o backend roda **na mesma máquina que o Docker** (usa `host.docker.internal`, já mapeado no `docker-compose.yml` via `extra_hosts`). Se o seu backend rodar em outra máquina/VM, edite `docker/nginx/dist/conf/beeia.conf` e troque `host.docker.internal` pelo IP real nas duas linhas `proxy_pass`.
 
@@ -154,11 +155,11 @@ acima e reinicie o backend. Não há como recuperar a senha antiga — só subst
 
 ## Checklist antes de publicar
 
-- [ ] `BEEIA_API_KEY` gerada e configurada no `.env` (backend) e `frontend/.env` (`VITE_API_KEY`), frontend rebuildado.
+- [ ] `BEEIA_API_KEY`, `BEEIA_LOGIN_USER` e `BEEIA_LOGIN_PASSWORD_HASH` configurados no `.env`, frontend rebuildado.
 - [ ] `CORS_ORIGINS` apontando para o domínio real (não `*`, não `localhost`).
-- [ ] Acesso ao dashboard passando pelo nginx (`https://.../:64298`) com Basic Auth, não direto na porta 8000/5173.
+- [ ] Acesso ao dashboard passando pelo nginx (`https://.../:64298`) com TLS e tela de login, não direto na porta 8000/5173.
 - [ ] Porta 8000 do backend bloqueada para tráfego externo no firewall do host.
 - [ ] `WEB_USER` com senha forte, não a de exemplo do README.
 - [ ] Ciente de que o Dionaea armazena binários de malware capturados — confira os termos de uso do seu provedor de hospedagem antes de publicar.
-- [ ] Ciente de que o modelo de ML foi treinado só com dados sintéticos (ver [`Docs/Process/09-resultados-e-experimentos.md`](../Docs/Process/09-resultados-e-experimentos.md)) — espere classificações erradas em tráfego real até haver retreinamento com dados reais.
+- [ ] Ciente de que o modelo do Cowrie ainda é o treinado com dados sintéticos (o do Dionaea já foi retreinado com tráfego real) — ver [`Docs/Process/09-resultados-e-experimentos.md`](../Docs/Process/09-resultados-e-experimentos.md). Espere classificações erradas no Cowrie até o retreino.
 - [ ] Trate a máquina dos honeypots como descartável — se for comprometida de verdade (esse é o objetivo), não reaproveite esse host para outra coisa.

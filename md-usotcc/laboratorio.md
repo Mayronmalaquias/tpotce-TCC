@@ -24,9 +24,17 @@ VM A · painel ◄── SSE /api/lab/runs/{id}/events ── eventos gravados e
 | `run health` | 1 sonda assinada | HTTP, tempo de ida e volta, IP observado pelo destino, `request_id` |
 | `run latency` | 5 sondas, 200 ms entre elas | mín/mediana/máx de ida e volta e mediana do tempo no destino |
 | `run demo-timeout` | nada na rede | a sequência de um timeout, marcada `[synthetic]` |
+| `run demo-brute-force` | envia à outra VM a demonstração de falhas repetidas de login | aviso sintético de força bruta |
+| `run demo-port-scan` | envia à outra VM a demonstração de atividade em portas diferentes | aviso sintético de descoberta de serviços |
+| `run demo-command` | envia à outra VM a demonstração de atividade suspeita após login | aviso sintético de comandos suspeitos |
+
+As três demonstrações remotas usam a sonda assinada já existente. Na outra VM,
+abra **Laboratório → Execuções recentes** e selecione a execução marcada
+**recebida**. O alerta fica no banco do laboratório. Atualize as duas VMs
+para que ambas reconheçam os novos cenários.
 
 O console também aceita `help`, `runs`, `open <run_id>` e `clear`. Esses comandos rodam no
-navegador. O backend só aceita os três `run ...` acima, com o texto exato. Também aceita
+navegador. O backend só aceita os `run ...` acima, com o texto exato. Também aceita
 o `preset_id` enviado pelos botões. Campos extras, argumentos e comandos desconhecidos
 recebem 422. Destino, caminho, volume e timeout (3 s) vêm do `.env` e do código,
 nunca da requisição.

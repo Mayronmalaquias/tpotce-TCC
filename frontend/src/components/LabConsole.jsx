@@ -12,9 +12,6 @@ import { hora, dataHora } from '../lib/tempo'
 const PROMPT = 'beeia@lab:~$ '
 const AJUDA = [
   'comandos:',
-  '  run health          uma sonda assinada à outra VM',
-  '  run latency         5 sondas, tempo de ida e volta e no destino',
-  '  run demo-timeout    simulação local de timeout (synthetic)',
   '  open <run_id>       reabre uma execução (basta o começo do id)',
   '  runs                lista as execuções recentes',
   '  clear               limpa o console',
@@ -22,6 +19,7 @@ const AJUDA = [
 const MAX_RECONEXOES = 3
 
 const curto = id => String(id ?? '').slice(0, 8)
+const ipObservado = ip => !ip || /^(unknown|unknow|testclient)$/i.test(ip) ? 'IP indisponível' : ip
 
 function linhaDoEvento(tipo, d) {
   const t = hora(d.ts)
@@ -37,9 +35,11 @@ function linhaDoEvento(tipo, d) {
     case 'response_received':
       return { t, tom: d.status === 200 ? 'ok' : 'erro', texto: `← HTTP ${d.status} em ${d.round_trip_ms} ms` }
     case 'destination_observed':
-      return { t, tom: 'ok', texto: `  destino viu a origem ${d.observed_source_ip} · processou em ${d.server_ms} ms · request ${curto(d.request_id)}` }
+      return { t, tom: 'ok', texto: `  origem observada pelo destino: ${ipObservado(d.observed_source_ip)} · ${d.server_ms} ms · request ${curto(d.request_id)}` }
     case 'probe_received':
-      return { t, tom: 'alerta', texto: `◆ sonda ${d.probe} recebida de ${d.observed_source_ip} · request ${curto(d.request_id)}` }
+      return { t, tom: 'alerta', texto: `◆ sonda ${d.probe} recebida · origem: ${ipObservado(d.observed_source_ip)} · request ${curto(d.request_id)}` }
+    case 'attack_demo':
+      return { t, tom: 'alerta', texto: `◆ ${d.titulo} · ${d.esperado}${sint}` }
     case 'error':
       return { t, tom: 'erro', texto: `✗ ${d.message}${sint}` }
     case 'completed': {
@@ -186,7 +186,11 @@ export default function LabConsole() {
     posHist.current = -1
     escreve([{ tom: 'cmd', prompt: PROMPT, texto: cmd }])
     if (cmd === 'clear') { setLinhas([]); return }
-    if (cmd === 'help') { escreve(AJUDA.map(texto => ({ tom: 'dim', texto }))); return }
+    if (cmd === 'help') {
+      const presets = info?.presets.map(p => `  ${p.comando} · ${p.titulo}`) ?? []
+      escreve([...AJUDA, ...presets].map(texto => ({ tom: 'dim', texto })))
+      return
+    }
     if (cmd === 'runs') {
       escreve(runs.length ? runs.slice(0, 10).map(r => ({ tom: 'dim',
         texto: `  ${curto(r.run_id)}  ${r.direction === 'incoming' ? 'recebida ' : 'disparada'}  ${r.preset.padEnd(12)} ${r.status.padEnd(9)} ${dataHora(r.created_at)}` }))
@@ -232,7 +236,7 @@ export default function LabConsole() {
           <article key={p.id} className="lab-preset">
             <div className="lab-preset-topo">
               <strong>{p.titulo}</strong>
-              {!p.rede && <span className="lab-tag">synthetic</span>}
+              {(p.synthetic || !p.rede) && <span className="lab-tag">Sintético</span>}
             </div>
             <p><span>Mede</span>{p.mede}</p>
             <p><span>Esperado</span>{p.esperado}</p>

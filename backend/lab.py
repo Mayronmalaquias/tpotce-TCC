@@ -42,7 +42,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Optional
 
 import requests
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
@@ -121,9 +121,28 @@ PRESETS = {
         "mede": "Nada na rede: reproduz localmente a sequência de um timeout.",
         "esperado": "As linhas de um timeout real, todas marcadas como synthetic.",
         "rede": False,
+        "synthetic": True,
     },
 }
-Preset = Literal["health", "latency", "demo-timeout"]
+ATTACK_DEMOS = {
+    "demo-brute-force": {
+        "titulo": "Força bruta · Cowrie",
+        "mede": "Demonstra como falhas repetidas de autenticação podem sinalizar adivinhação de senhas.",
+        "esperado": "Alerta sintético de tentativas repetidas de login.",
+    },
+    "demo-port-scan": {
+        "titulo": "Varredura de portas · Dionaea",
+        "mede": "Demonstra como contatos com portas diferentes podem indicar descoberta de serviços.",
+        "esperado": "Alerta sintético de atividade em múltiplas portas.",
+    },
+    "demo-command": {
+        "titulo": "Comandos suspeitos · Cowrie",
+        "mede": "Demonstra como uma sequência de comandos incomum pode indicar atividade suspeita em uma sessão.",
+        "esperado": "Alerta sintético de atividade suspeita após o login.",
+    },
+}
+PRESETS.update({key: {**demo, "rede": True, "synthetic": True}
+                for key, demo in ATTACK_DEMOS.items()})
 COMMANDS = {f"run {p}": p for p in PRESETS}
 
 
@@ -249,8 +268,11 @@ def _hmac(secret: str, msg: bytes) -> str:
     return hmac.new(secret.encode(), msg, hashlib.sha256).hexdigest()
 
 
-def request_signature(secret: str, run_id: str, probe: int, ts: int) -> str:
-    return _hmac(secret, "\n".join(["req", "GET", PROBE_PATH, run_id, str(probe), str(ts)]).encode())
+def request_signature(secret: str, run_id: str, probe: int, ts: int, scenario: str = "") -> str:
+    fields = ["req", "GET", PROBE_PATH, run_id, str(probe), str(ts)]
+    if scenario:
+        fields.append(scenario)
+    return _hmac(secret, "\n".join(fields).encode())
 
 
 def response_signature(secret: str, body: bytes) -> str:
@@ -288,13 +310,19 @@ def _registra_recebida(run_id: str, observation: dict):
         if local is None:
             c.execute("INSERT INTO runs (run_id, preset, direction, status, peer, created_at, finished_at) "
                       "VALUES (?,?,?,?,?,?,?)",
-                      (run_id, "probe", "incoming", "completed",
+                      (run_id, observation.get("scenario", "probe"), "incoming", "completed",
                        observation["observed_source_ip"], _agora(), _agora()))
         elif local["direction"] == "incoming":
             c.execute("UPDATE runs SET finished_at = ? WHERE run_id = ?", (_agora(), run_id))
         # direction == outgoing: LAB_PEER_URL aponta para esta mesma VM (teste
         # numa máquina só). A sonda entra na própria execução.
         _append(c, run_id, "probe_received", observation)
+        scenario = observation.get("scenario")
+        if scenario and (local is None or local["direction"] == "incoming"):
+            _append(c, run_id, "attack_demo", {
+                **observation, "source": "synthetic", "scenario": scenario,
+                **ATTACK_DEMOS[scenario],
+            })
 
 
 @peer_router.get(PROBE_PATH, dependencies=[Depends(_peer_rate_limit)])
@@ -304,6 +332,7 @@ def lab_health(
     x_lab_probe: Annotated[int, Header(ge=1, le=LATENCY_PROBES)],
     x_lab_timestamp: Annotated[int, Header()],
     x_lab_signature: Annotated[str, Header(max_length=64)],
+    x_lab_scenario: Annotated[str, Header(max_length=32)] = "",
 ):
     started = time.perf_counter()
     if not (enabled() and _secret_ok()):
@@ -314,7 +343,9 @@ def lab_health(
         raise HTTPException(422, "X-Lab-Run-ID inválido.")
     if abs(time.time() - x_lab_timestamp) > CLOCK_SKEW_S:
         raise HTTPException(401, "Relógios das VMs fora de sincronia (mais de 30 s).")
-    esperado = request_signature(_secret(), run_id, x_lab_probe, x_lab_timestamp)
+    if x_lab_scenario and x_lab_scenario not in ATTACK_DEMOS:
+        raise HTTPException(422, "Cenário fora do catálogo.")
+    esperado = request_signature(_secret(), run_id, x_lab_probe, x_lab_timestamp, x_lab_scenario)
     if not hmac.compare_digest(esperado, x_lab_signature):
         raise HTTPException(401, "Assinatura inválida — confira LAB_SHARED_SECRET nas duas VMs.")
     if not _primeira_vez(run_id, x_lab_probe):
@@ -327,6 +358,8 @@ def lab_health(
         "observed_source_ip": client_ip(request),
         "server_time": _agora(),
     }
+    if x_lab_scenario:
+        observation["scenario"] = x_lab_scenario
     _registra_recebida(run_id, observation)
     observation["server_ms"] = round((time.perf_counter() - started) * 1000, 2)
     print(f"[Lab] sonda recebida run={run_id} probe={x_lab_probe} "
@@ -349,15 +382,17 @@ def _peer_get(url: str, headers: dict) -> requests.Response:
                         allow_redirects=False, verify=_peer_verify())
 
 
-def _probe(run_id: str, probe: int, total: int) -> dict:
+def _probe(run_id: str, probe: int, total: int, scenario: str = "") -> dict:
     url = _peer_url() + PROBE_PATH
     ts = int(time.time())
     headers = {
         "X-Lab-Run-ID": run_id,
         "X-Lab-Probe": str(probe),
         "X-Lab-Timestamp": str(ts),
-        "X-Lab-Signature": request_signature(_secret(), run_id, probe, ts),
+        "X-Lab-Signature": request_signature(_secret(), run_id, probe, ts, scenario),
     }
+    if scenario:
+        headers["X-Lab-Scenario"] = scenario
     append(run_id, "request_started", {"probe": probe, "total": total, "url": url, "source": "generator"})
     started = time.perf_counter()
     try:
@@ -385,7 +420,8 @@ def _probe(run_id: str, probe: int, total: int) -> dict:
         raise ProbeError("resposta sem assinatura válida — descartada")
     try:
         obs = json.loads(resp.content)
-        if obs.get("run_id") != run_id or obs.get("probe") != probe:
+        if (obs.get("run_id") != run_id or obs.get("probe") != probe
+                or obs.get("scenario", "") != scenario):
             raise ProbeError("resposta de outra execução — descartada")
         observado = {
             "probe": probe,
@@ -397,6 +433,10 @@ def _probe(run_id: str, probe: int, total: int) -> dict:
     except (ValueError, KeyError, TypeError, AttributeError):
         raise ProbeError("resposta fora do formato esperado")
     append(run_id, "destination_observed", observado)
+    if scenario:
+        append(run_id, "attack_demo", {
+            **observado, "scenario": scenario, "source": "synthetic", **ATTACK_DEMOS[scenario],
+        })
     return {"rtt": rtt, "server_ms": observado["server_ms"]}
 
 
@@ -421,7 +461,7 @@ def _executa(run_id: str, preset: str):
         for i in range(1, total + 1):
             if i > 1:
                 time.sleep(LATENCY_INTERVAL_S)
-            medidas.append(_probe(run_id, i, total))
+            medidas.append(_probe(run_id, i, total, preset if preset in ATTACK_DEMOS else ""))
         resumo = {}
         if preset == "latency":
             rtts = [m["rtt"] for m in medidas]
@@ -458,7 +498,7 @@ def _exige_pronto():
 class RunInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    preset_id: Optional[Preset] = None
+    preset_id: Optional[Annotated[str, Field(max_length=32)]] = None
     command: Optional[Annotated[str, Field(max_length=32)]] = None
 
 
@@ -466,7 +506,7 @@ def resolve_preset(body: RunInput) -> str:
     if (body.preset_id is None) == (body.command is None):
         raise HTTPException(422, "Envie preset_id ou command, um dos dois.")
     preset = body.preset_id or COMMANDS.get(body.command.strip())
-    if preset is None:
+    if preset not in PRESETS:
         raise HTTPException(422, "Comando fora do catálogo. Use: " + ", ".join(COMMANDS))
     return preset
 

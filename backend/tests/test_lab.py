@@ -76,6 +76,35 @@ class Base(unittest.TestCase):
 
 
 class TesteCatalogo(Base):
+    def test_demo_remota_registra_cenario_autenticado(self):
+        run_id = str(uuid.uuid4())
+        ts = int(time.time())
+        scenario = "demo-port-scan"
+        headers = {
+            "X-Lab-Run-ID": run_id,
+            "X-Lab-Probe": "1",
+            "X-Lab-Timestamp": str(ts),
+            "X-Lab-Scenario": scenario,
+            "X-Lab-Signature": lab.request_signature(SEGREDO, run_id, 1, ts),
+        }
+        self.assertEqual(self.client.get(lab.PROBE_PATH, headers=headers).status_code, 401)
+        headers["X-Lab-Signature"] = lab.request_signature(SEGREDO, run_id, 1, ts, scenario)
+        self.assertEqual(self.client.get(lab.PROBE_PATH, headers=headers).status_code, 200)
+        run = lab.get_run(run_id)
+        self.assertEqual((run["direction"], run["preset"]), ("incoming", scenario))
+        received = lab.events_after(run_id, 0)[-1]
+        self.assertEqual(received["type"], "attack_demo")
+        self.assertEqual(received["data"]["source"], "synthetic")
+        self.assertIn("event: attack_demo", self.client.get(f"/api/lab/runs/{run_id}/events").text)
+
+    def test_demo_disparada_aparece_no_console(self):
+        response = self.post({"command": "run demo-command"})
+        self.assertEqual(response.status_code, 202)
+        run_id = response.json()["run_id"]
+        self.assertEqual(self.espera_final(run_id)["status"], "completed")
+        demos = [event for event in lab.events_after(run_id, 0) if event["type"] == "attack_demo"]
+        self.assertEqual([event["data"]["scenario"] for event in demos], ["demo-command"])
+
     def post(self, body):
         return self.client.post("/api/lab/runs", json=body)
 
